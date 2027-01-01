@@ -1,4 +1,5 @@
 #include "sequence-convergence-blur.hpp"
+#include "sequence-convergence-resolve.hpp"
 #include "metal-surfaces.hpp"
 
 namespace qcut::transitions {
@@ -68,6 +69,52 @@ fragment float4 combine(Frame p [[stage_in]], texture2d<float> image [[texture(0
   ink.rgb = clamp(ink.rgb + (ink.rgb - hi) * (.2f * gain), 0.f, ink.a);
   return ink * ink.a;
 }
+
+float3 cubeSlice(texture2d<float> cube, float2 position, float layer) {
+  float2 tile = float2(fmod(layer, 8.f), floor(layer / 8));
+  return cube.sample(linear, (tile * 64 + position + .5f) / 512).rgb;
+}
+
+fragment float4 gradePlate(Frame p [[stage_in]], texture2d<float> frame [[texture(0)]],
+                           texture2d<float> cube [[texture(1)]], texture2d<float> sparks [[texture(2)]],
+                           constant float4& settings [[buffer(0)]]) {
+  float4 color = frame.sample(linear, p.uv);
+  float3 lookup = color.rgb * 63;
+  float3 a = cubeSlice(cube, lookup.xy, floor(lookup.z));
+  float3 b = cubeSlice(cube, lookup.xy, ceil(lookup.z));
+  color.rgb = mix(color.rgb, mix(a, b, fract(lookup.z)), settings.z);
+  float2 crop = settings.xy / max(settings.x, settings.y);
+  float2 pos = .5f + (p.uv - .5f) * crop;
+  float4 dust = sparks.sample(linear, pos);
+  return 1 - (1 - color) * (1 - dust);
+}
+
+fragment float4 resolvePlate(Frame p [[stage_in]], texture2d<float> first [[texture(0)]],
+                             texture2d<float> second [[texture(1)]], texture2d<float> base [[texture(2)]],
+                             texture2d<float> vignette [[texture(3)]], constant float4& settings [[buffer(0)]]) {
+  float4 left = first.sample(linear, p.uv);
+  float4 right = second.sample(linear, p.uv);
+  float2 offset = float2(p.uv.x, 1 - p.uv.y) - .5f;
+  offset.x *= settings.x;
+  offset /= settings.y;
+  offset.x /= settings.x;
+  float2 pos = .5f + offset;
+  // The backdrop filter rounds half-subtexels before reversing Y.
+  float height = 256 * settings.w;
+  pos.y = 1 - floor(pos.y * height + .5f) / height;
+  float4 back = base.sample(linear, pos);
+  float amount = settings.z * vignette.sample(linear, p.uv).r;
+  float3 combined = right.rgb + (1 - right.a) * amount * back.rgb;
+  return float4(1 - (1 - left.rgb) * (1 - combined), 1);
+}
+
+fragment float4 maskBand(Frame p [[stage_in]], texture2d<float> source [[texture(0)]],
+                         texture2d<float> gate [[texture(1)]], constant float4& controls [[buffer(0)]]) {
+  uint index = uint(controls.x);
+  float2 uv = index ? p.uv : .5f + 1.2f * (p.uv - .5f);
+  if (any(uv < 0) || any(uv > 1)) return 0;
+  return source.sample(linear, uv) * gate.sample(linear, uv)[index];
+}
 )";
 
 using Surface = id<MTLTexture>;
@@ -75,11 +122,13 @@ using Params = std::array<float, 4>;
 constexpr auto intermediate = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
 
 struct LightGPU : ae::Compute {
-  id<MTLRenderPipelineState> masks, key, blur, combine;
+  id<MTLRenderPipelineState> masks, key, blur, combine, grading, finish, gate;
 
   LightGPU() : Compute(source), masks(raster(@"corners", @"splitBands")),
                key(raster(@"corners", @"applyKey")), blur(raster(@"corners", @"blur")),
-               combine(raster(@"corners", @"combine")) {}
+               combine(raster(@"corners", @"combine")),
+               grading(raster(@"corners", @"gradePlate")), finish(raster(@"corners", @"resolvePlate")),
+               gate(raster(@"corners", @"maskBand")) {}
 };
 
 const LightGPU& accelerator() {
@@ -175,6 +224,69 @@ bool ConvergenceBlur::metalHalo(const Sampler& image, const Sampler& small, Outp
     if (!draw(command, gpu.combine, result, {0, 0, 0, intensity}, layers) ||
         !ae::Compute::complete(command)) return false;
     readPixels(result, field);
+    return true;
+  }
+}
+
+bool ConvergenceBlur::metalBand(const Sampler& image, const Sampler& small, Pixels src,
+                                Pixels mask, const Sampler& target, Output dest, int layer, int taps) {
+  if (layer < 0 || layer > 3 || taps < 0 || taps > maxTaps ||
+      src.size() != image.width * image.height * 4 || mask.size() != small.width * small.height * 4 ||
+      dest.size() < target.width * target.height * 4 ||
+      (layer && (image.width != target.width || image.height != target.height))) return false;
+  @autoreleasepool {
+    const auto& gpu = accelerator();
+    if (!gpu.gate || !gpu.blur || !ae::supportsSharedTextures(gpu.device)) return false;
+    auto frame = ae::rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, src);
+    auto alpha = ae::rgbaSurface(gpu.device, small, MTLTextureUsageShaderRead, mask);
+    auto band = ae::rgbaSurface(gpu.device, image, intermediate);
+    if (!frame || !alpha || !band) return false;
+    auto command = [gpu.queue commandBuffer];
+    if (!draw(command, gpu.gate, band, {float(layer), 0, 0, 0}, std::array{frame, alpha})) return false;
+    if (!layer) {
+      auto scratch = ae::rgbaSurface(gpu.device, target, intermediate);
+      auto dark = ae::rgbaSurface(gpu.device, target, intermediate);
+      if (!scratch || !dark || !filter(command, image, band, scratch, dark, taps, 1, 1, true))
+        return false;
+      band = dark;
+    }
+    if (!ae::Compute::complete(command)) return false;
+    readPixels(band, dest);
+    return true;
+  }
+}
+
+bool ConvergenceResolve::metal(const Sampler& image, Output out) const {
+  if (out.size() != image.width * image.height * 4 || outgoing.size() != out.size() ||
+      incoming.size() != out.size() || background.size() != out.size() ||
+      grade.size() != 512 * 512 * 4 || sparks.size() != 720 * 720 * 4 ||
+      matte.size() != 500 * 500 * 4 || !(scale > 0) || !std::isfinite(scale) ||
+      !std::isfinite(leftGrade) || !std::isfinite(rightGrade) || !std::isfinite(fill)) return false;
+  @autoreleasepool {
+    const auto& gpu = accelerator();
+    if (!gpu.grading || !gpu.finish || !ae::supportsSharedTextures(gpu.device)) return false;
+    const auto plate = [&](const Sampler& size, Pixels src) {
+      return ae::rgbaSurface(gpu.device, size, MTLTextureUsageShaderRead, src);
+    };
+    auto cube = plate(Sampler(512, 512), grade);
+    auto flecks = plate(Sampler(720, 720), sparks);
+    auto mask = plate(Sampler(500, 500), matte);
+    auto base = plate(image, background);
+    auto left = ae::rgbaSurface(gpu.device, image, intermediate);
+    auto right = ae::rgbaSurface(gpu.device, image, intermediate);
+    auto result = ae::rgbaSurface(gpu.device, image, MTLTextureUsageRenderTarget);
+    if (!cube || !flecks || !mask || !base || !left || !right || !result) return false;
+    auto command = [gpu.queue commandBuffer];
+    const auto gradeLayer = [&](Pixels src, Surface dest, float intensity) {
+      auto input = plate(image, src);
+      const Params params{float(image.width), float(image.height), intensity, 0};
+      return input && draw(command, gpu.grading, dest, params, std::array{input, cube, flecks});
+    };
+    const float ratio = double(image.width) / (image.height + .001);
+    if (!gradeLayer(outgoing, left, leftGrade) || !gradeLayer(incoming, right, rightGrade) ||
+        !draw(command, gpu.finish, result, {ratio, scale, fill, float(image.height)},
+              std::array{left, right, base, mask}) || !ae::Compute::complete(command)) return false;
+    readPixels(result, out);
     return true;
   }
 }
