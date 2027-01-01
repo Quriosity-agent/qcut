@@ -15,7 +15,7 @@ import {
 	buildFFmpegArgs,
 	type BuildFFmpegArgsOptions,
 } from "../ffmpeg-args-builder";
-import { prepareFFmpegFilterComplexScripts } from "../ffmpeg/filter-complex-script";
+import { prepareExportFilterScripts } from "../ffmpeg/filter-complex-script";
 import type { StickerPropertyKeyframe, StickerSource } from "../ffmpeg/types";
 
 // ---------------------------------------------------------------------------
@@ -300,43 +300,45 @@ function redPixelBounds({
 	};
 }
 
-function runFFmpeg(
-	ffmpegPath: string,
-	args: string[]
-): { success: boolean; stderr: string } {
+async function runFFmpeg({
+	ffmpegPath,
+	args,
+}: {
+	ffmpegPath: string;
+	args: string[];
+}): Promise<{ success: boolean; stderr: string }> {
 	const filterScriptRoot = path.join(TMP_DIR, "filter scripts ü");
 	fs.mkdirSync(filterScriptRoot, { recursive: true });
-	const preparedFilterScripts = prepareFFmpegFilterComplexScripts({
+	const preparedFilterScripts = await prepareExportFilterScripts({
+		ffmpegPath,
 		args: ["-hide_banner", "-loglevel", "error", ...args],
 		temporaryDirectory: filterScriptRoot,
 	});
-	const result = (() => {
-		try {
-			return spawnSync(ffmpegPath, preparedFilterScripts.args, {
-				encoding: "utf-8",
-				timeout: FFMPEG_RENDER_TIMEOUT_MS,
-			});
-		} finally {
-			preparedFilterScripts.cleanup();
+	try {
+		const result = spawnSync(ffmpegPath, preparedFilterScripts.args, {
+			encoding: "utf-8",
+			timeout: FFMPEG_RENDER_TIMEOUT_MS,
+		});
+		const stderr = [
+			result.stderr,
+			result.status !== null && result.status !== 0
+				? `exit status ${result.status}`
+				: undefined,
+			result.error?.message,
+			result.signal ? `terminated by ${result.signal}` : undefined,
+		]
+			.filter(Boolean)
+			.join("\n");
+		if (result.status !== 0) {
+			console.error("[FFmpeg STDERR]", stderr.slice(-500));
 		}
-	})();
-	const stderr = [
-		result.stderr,
-		result.status !== null && result.status !== 0
-			? `exit status ${result.status}`
-			: undefined,
-		result.error?.message,
-		result.signal ? `terminated by ${result.signal}` : undefined,
-	]
-		.filter(Boolean)
-		.join("\n");
-	if (result.status !== 0) {
-		console.error("[FFmpeg STDERR]", stderr.slice(-500));
+		return {
+			success: result.status === 0,
+			stderr,
+		};
+	} finally {
+		await preparedFilterScripts.cleanup();
 	}
-	return {
-		success: result.status === 0,
-		stderr,
-	};
 }
 
 function buildAspectKeyframeExportArgs({
@@ -495,7 +497,7 @@ describe.skipIf(!detectedToolchain)(
 		// Single sticker overlay
 		// =========================================================================
 
-		it("should overlay a single sticker onto a video", () => {
+		it("should overlay a single sticker onto a video", async () => {
 			const outputFile = path.join(TMP_DIR, "output-single-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -527,7 +529,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder", // triggers composite mode
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 
@@ -539,7 +541,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(probe.duration).toBeGreaterThan(0);
 		});
 
-		it("should preserve APNG motion in the exported video", () => {
+		it("should preserve APNG motion in the exported video", async () => {
 			const outputFile = path.join(TMP_DIR, "output-animated-sticker.mp4");
 			const stickerSources: StickerSource[] = [
 				{
@@ -572,7 +574,7 @@ describe.skipIf(!detectedToolchain)(
 			});
 
 			expect(args).toContain("-stream_loop");
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 
 			const earlyFrame = extractFrameBytes({
@@ -594,7 +596,7 @@ describe.skipIf(!detectedToolchain)(
 		// Multiple stickers overlay
 		// =========================================================================
 
-		it("should overlay multiple stickers at different positions and times", () => {
+		it("should overlay multiple stickers at different positions and times", async () => {
 			const outputFile = path.join(TMP_DIR, "output-multi-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -648,7 +650,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder",
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 
@@ -662,7 +664,7 @@ describe.skipIf(!detectedToolchain)(
 		// Sticker with rotation
 		// =========================================================================
 
-		it("should overlay a rotated sticker", () => {
+		it("should overlay a rotated sticker", async () => {
 			const outputFile = path.join(TMP_DIR, "output-rotated-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -695,7 +697,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder",
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 		});
@@ -704,7 +706,7 @@ describe.skipIf(!detectedToolchain)(
 		// Sticker with opacity
 		// =========================================================================
 
-		it("should overlay a semi-transparent sticker", () => {
+		it("should overlay a semi-transparent sticker", async () => {
 			const outputFile = path.join(TMP_DIR, "output-opacity-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -737,7 +739,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder",
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 		});
@@ -746,7 +748,7 @@ describe.skipIf(!detectedToolchain)(
 		// Sticker with maintainAspectRatio
 		// =========================================================================
 
-		it("should overlay a sticker with maintainAspectRatio using pad filter", () => {
+		it("should overlay a sticker with maintainAspectRatio using pad filter", async () => {
 			const outputFile = path.join(TMP_DIR, "output-aspect-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -786,12 +788,12 @@ describe.skipIf(!detectedToolchain)(
 			expect(filterChain).toContain("force_original_aspect_ratio=decrease");
 			expect(filterChain).toContain("pad=128:64");
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 		});
 
-		it("should preserve sticker content aspect ratio across size keyframes", () => {
+		it("should preserve sticker content aspect ratio across size keyframes", async () => {
 			const outputFile = path.join(
 				TMP_DIR,
 				"output-keyframed-aspect-sticker.mp4"
@@ -807,7 +809,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(filterChain).toContain("split=2");
 			expect(filterChain).toContain("colorchannelmixer=aa=0");
 			expect(filterChain).toContain("_normalized]scale=");
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success, result.stderr).toBe(true);
 			expectSquareRedSticker({
 				ffmpegPath,
@@ -819,7 +821,7 @@ describe.skipIf(!detectedToolchain)(
 		// Sticker with all properties combined
 		// =========================================================================
 
-		it("should overlay stickers with rotation + opacity + timing combined", () => {
+		it("should overlay stickers with rotation + opacity + timing combined", async () => {
 			const outputFile = path.join(TMP_DIR, "output-combined-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -872,7 +874,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(filterChain).toContain("enable='between(t,1,4)'");
 			expect(filterChain).toContain("enable='between(t,0,5)'");
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 
@@ -882,7 +884,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(probe.duration).toBeGreaterThanOrEqual(3);
 		});
 
-		it("should render perspective with entrance and loop animation", () => {
+		it("should render perspective with entrance and loop animation", async () => {
 			const outputFile = path.join(
 				TMP_DIR,
 				"output-perspective-animation-sticker.mp4"
@@ -936,7 +938,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(filterChain).toContain("]fps=30[");
 			expect(filterChain).toContain("max(0\\,t-0.5)");
 			expect(filterChain).toContain("max(0\\,T-0.5)");
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success, result.stderr).toBe(true);
 			expect(countVideoFrames({ filePath: outputFile, ffprobePath })).toBe(60);
 			const entrance = extractFrameBytes({
@@ -954,7 +956,7 @@ describe.skipIf(!detectedToolchain)(
 			).toBeGreaterThan(100);
 		});
 
-		it("should render eased position keyframes from a non-zero start", () => {
+		it("should render eased position keyframes from a non-zero start", async () => {
 			const outputFile = path.join(TMP_DIR, "output-eased-position.mp4");
 			const stickerSources: StickerSource[] = [
 				{
@@ -997,7 +999,7 @@ describe.skipIf(!detectedToolchain)(
 
 			expect(filterChain).toContain("max(0\\,t-0.5)");
 			expect(filterChain).toContain("pow(");
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success, result.stderr).toBe(true);
 			const early = extractFrameBytes({
 				ffmpegPath,
@@ -1014,7 +1016,7 @@ describe.skipIf(!detectedToolchain)(
 			);
 		});
 
-		it("should render all fourteen sticker keyframe properties from a non-zero start", () => {
+		it("should render all fourteen sticker keyframe properties from a non-zero start", async () => {
 			const outputFile = path.join(TMP_DIR, "output-all-sticker-keyframes.mp4");
 			const pair = ({ from, to }: { from: number; to: number }) => [
 				{
@@ -1107,7 +1109,7 @@ describe.skipIf(!detectedToolchain)(
 			expect(filterChain).toContain("eval=frame");
 			expect(filterChain).toContain("_normalized]perspective=");
 			expect(filterChain).toContain("_perspective]scale=");
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success, result.stderr).toBe(true);
 			const early = extractFrameBytes({
 				ffmpegPath,
@@ -1124,7 +1126,7 @@ describe.skipIf(!detectedToolchain)(
 			);
 		});
 
-		it("should render dense tracking-style keyframes from a filter script", () => {
+		it("should render dense tracking-style keyframes from a filter script", async () => {
 			const outputFile = path.join(
 				TMP_DIR,
 				"output-dense-tracking-keyframes.mp4"
@@ -1192,7 +1194,7 @@ describe.skipIf(!detectedToolchain)(
 			});
 
 			expect(args.join("\0").length).toBeGreaterThan(16_000);
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success, result.stderr).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 			expect(fs.readdirSync(path.join(TMP_DIR, "filter scripts ü"))).toEqual(
@@ -1217,7 +1219,7 @@ describe.skipIf(!detectedToolchain)(
 		// Image sticker (using sample-image.png as sticker)
 		// =========================================================================
 
-		it("should overlay the sample-image.png as a scaled-down sticker", () => {
+		it("should overlay the sample-image.png as a scaled-down sticker", async () => {
 			const outputFile = path.join(TMP_DIR, "output-image-sticker.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -1249,7 +1251,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder",
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 			expect(fs.existsSync(outputFile)).toBe(true);
 
@@ -1261,7 +1263,7 @@ describe.skipIf(!detectedToolchain)(
 		// Output file size sanity check
 		// =========================================================================
 
-		it("should produce output larger than input (video + sticker overlay re-encoding)", () => {
+		it("should produce output larger than input (video + sticker overlay re-encoding)", async () => {
 			const outputFile = path.join(TMP_DIR, "output-size-check.mp4");
 
 			const stickerSources: StickerSource[] = [
@@ -1293,7 +1295,7 @@ describe.skipIf(!detectedToolchain)(
 				stickerFilterChain: "placeholder",
 			});
 
-			const result = runFFmpeg(ffmpegPath, args);
+			const result = await runFFmpeg({ ffmpegPath, args });
 			expect(result.success).toBe(true);
 
 			const outputSize = fs.statSync(outputFile).size;
