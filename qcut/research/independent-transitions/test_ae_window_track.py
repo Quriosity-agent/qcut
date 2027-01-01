@@ -277,6 +277,32 @@ void seeking(const Card& card) {
   }
 }
 
+void anchoredStrip(bool known) {
+  std::ostringstream data;
+  data.precision(17);
+  line(data, {8 | 16 | 1});  // Moving parent anchor, scaled inset card.
+  line(data, {1});
+  line(data, {0, 1, .6, 0, .3, 1, .5, .5, .5, .5, -.5, .5, -.5, .5});
+  line(data, {0, .6});
+  keys(data, 0, 1, 1.5, .75, {.4, 0, .6, 1});
+  for (double value : {.5, 1., .75, 0., 45., 0., 1., 0., 0., 1., 1.})
+    line(data, {0, value});
+  const auto card = decode(data.str(), "ae-carousel-click",
+                           known ? "a1e04b9df980c4ab6e328845640f01b5" : std::string(32, '0'));
+  assert(card.center.has_value() == known);
+  for (const auto size : {Sampler{180, 320}, Sampler{256, 144}}) {
+    const auto p = card.placement(size, 1, 0.f, 1, false);
+    assert(p.parentCamera.has_value() == known);
+    if (!known) continue;
+    // Parent anchor at 1280, child at 320 and uniform parent scale of 60%.
+    assert(matches(p.parentCamera->x, -.9 * size.width / size.height));
+    assert(matches(p.parentCamera->y, 0));
+    assert(matches(p.parentCamera->width, .6));
+    assert(matches(p.parentCamera->height, .45));
+    assert(matches(p.horizontalFov, 39.6));
+  }
+}
+
 void portrait(bool known) {
   std::ostringstream data;
   data.precision(17);
@@ -311,6 +337,7 @@ int main(int argc, char** argv) {
   else if (name == "stationary") stationaryEdge(card);
   else if (name == "feather") featherOffset(card);
   else if (name == "controls") controls(card);
+  else if (name == "strip") anchoredStrip(card.across);
   else if (name == "portrait") portrait(card.across);
   else if (name == "seeking") seeking(card);
   else return 2;
@@ -331,7 +358,7 @@ class WindowTrackTests(unittest.TestCase):
             )
             media = {**os.environ, "QCUT_TRANSITION_MEDIA_ROOT": directory}
             for name in ("padding", "inflated", "child path", "inset", "boundary", "endpoints", "controls",
-                         "feather", "stationary", "portrait", "seeking"):
+                         "feather", "stationary", "portrait", "strip", "seeking"):
                 for axis in ("cx", "cy"):
                     with self.subTest(name, axis=axis):
                         run = subprocess.run([binary, name, axis], cwd=directory, env=media,
