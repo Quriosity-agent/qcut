@@ -1,17 +1,17 @@
 ---
-version: "2026.12.31.5"
-date: "2026-12-31"
+version: "2027.01.01.1"
+date: "2027-01-01"
 channel: "stable"
 ---
 
-# QCut v2026.12.31.5
-
-### Added
-
-- Adjust leg slimming and length directly on a video clip in the independent portrait editor. Mark both hips, knees and ankles on the first visible frame, or import a reviewed track. Change either slider without rendering a replacement clip.
-- Save left and right leg motion with the project. Tracking follows the source time through trims and seeks, and stops applying the adjustment when a leg is lost.
+# QCut v2027.01.01.1
 
 ### Improved
 
-- Keep leg adjustments aligned with stabilized footage and preserve transparent edges. For clips using only tracked legs and stabilization, paused previews use the export renderer once motion analysis is ready.
-- Keep the clip’s leg track when applying a face preset.
+- Keep a recorded camera layout and its timing when you move a transition between the timeline, preview and export. The CLI can replay the same camera moves. (#587)
+- Check that a recorded flash effect fits the chosen duration and frame rate before applying or exporting it. If the recording does not fit, the editor keeps the original cut and undo history. (#587)
+
+### Fixed
+
+- Reduced bright edge artifacts on rotating panels, particle dissolves and animated masks. Corrected the timing of several camera moves and refreshed cached previews when their source files change. (#587)
+- Included the leg adjustment data required by the CLI container build. (#586)
