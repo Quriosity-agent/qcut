@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 #include <optional>
 #include <type_traits>
 #include <vector>
@@ -12,13 +13,18 @@ bool metalFullGaussian(const Sampler& image, Pixels src, Output dst, float radiu
 #endif
 
 class GaussianBlur {
+ public:
+  enum class MatteEdges { Reflect, Discard };
+
+ private:
   struct Tap {
     float fraction, weight;
     int offset;
   };
   std::vector<Tap> taps_;
   float samples_;
-  bool mirrorEncoded_, directional_, glow_ = false;
+  std::optional<MatteEdges> matteEdges_;
+  bool directional_, glow_ = false;
 
  public:
   static float directionalSamples(float amount) {
@@ -41,26 +47,27 @@ class GaussianBlur {
     return (.25f * amount + 50) * .7f;
   }
 
-  static float noise(float x, float y) {
+  static float noise(float x, float y, bool vertical) {
     const auto fract = [](float z) { return z - std::floor(z); };
-    const float a = fract((x + .3332f) * .1031f), b = fract((y + .3332f) * .1031f);
+    const float phase = vertical ? .3333f : 0.f;
+    const float a = fract((x + phase) * .1031f), b = fract((y + phase) * .1031f);
     const float d = a * (b + 33.33f) + b * (a + 33.33f) + a * (a + 33.33f);
-    return 2 * fract((a + d + b + d) * (a + d)) - 1;
+    return 2 * fract(((a + d) + (b + d)) * (a + d)) - 1;
   }
 
-  // Extraction mattes blur the encoded samples with reflected edges.
-  // Footage discards out-of-bounds taps and linearizes the retained samples.
+  // Extraction and curved mattes use encoded samples but differ at the frame edge.
   void convolve(Pixels src, Output dst, bool vertical, float radius, float dither = 0,
                 float uvScale = 1) {
     const auto extent = int(vertical ? size.height : size.width);
     const auto stride = vertical ? int(size.width) * 4 : 4;
     // Directional weights use UV distances even when the offset is aspect-corrected.
-    const bool encoded = mirrorEncoded_ || directional_ || glow_;
+    const bool reflect = matteEdges_ == MatteEdges::Reflect;
+    const bool encoded = matteEdges_.has_value() || directional_ || glow_;
     const float falloff = directional_ && !glow_ ? 4.5f * uvScale * uvScale : 3.125f;
     taps_.clear();
     for (int i = 1; i <= samples_; ++i) {
       const float t = i / samples_;
-      const float delta = std::nearbyint(t * radius * 256) / 256;
+      const float delta = dither == 0 ? std::nearbyint(t * radius * 256) / 256 : t * radius;
       taps_.push_back({delta - int(delta), std::exp(-falloff * t * t), int(delta)});
     }
     static const auto linear = [] {
@@ -71,6 +78,15 @@ class GaussianBlur {
     // Without dither a tap moves a whole run of pixels equally, so runs are added at once.
     // A dithered or lone pixel is a run of its own. Every pixel adds its taps in tap order.
     const int width = int(size.width);
+    std::optional<RasterGrid> grid;
+    if (dither != 0 && !taps_.empty()) grid.emplace(size);
+    const auto jitterAt = [&](int x, int y) {
+      if (!grid) return 0.f;
+      // The bottom-up UV seed moves along the opposite row direction.
+      const auto uv = grid->seed(x, y, false);
+      return (vertical ? -dither : dither) * noise(uv.u * size.width, uv.v * size.height, vertical)
+             * radius / samples_;
+    };
     const auto draw = [&](auto pixels, auto coding) {
       constexpr int longest = decltype(pixels)::value;
       constexpr bool encodedSamples = decltype(coding)::value;
@@ -81,17 +97,16 @@ class GaussianBlur {
           const int count = longest == 1 ? 1 : std::min(longest, width - x);
           std::fill_n(result.begin(), count, Color{});
           std::fill_n(sum.begin(), count, 0.f);
-          // Only paired taps move. The center sample is taken before spatial dithering.
-          const float shift = dither == 0 || taps_.empty() ? 0
-              : dither * noise(x + .5f, size.height - (y + .5f)) * radius / samples_;
+          // Only paired taps move. Snap their offsets after the spatial jitter.
+          const float shift = jitterAt(x, y);
           const auto add = [&](int move, int sign, Tap tap, float jitter) {
-            if (jitter != 0) {
+            if (dither != 0) {
               const float delta = std::nearbyint((tap.fraction + sign * jitter) * 256) / 256;
               move += sign * int(std::floor(delta));
               tap.fraction = delta - std::floor(delta);
             }
             const auto address = [&](int v) {
-              if (!mirrorEncoded_) return std::clamp(v, 0, extent - 1);
+              if (!reflect) return std::clamp(v, 0, extent - 1);
               if (v >= 0 && v < extent) return v;
               v %= 2 * extent;
               if (v < 0) v += 2 * extent;
@@ -104,13 +119,14 @@ class GaussianBlur {
               run = longest == 1 ? 1 : vertical ? count
                   : pos > 0 && pos < extent - 1 ? std::min(count - i, extent - 1 - pos) : 1;
               const float d = pos + sign * tap.fraction;
-              if (!mirrorEncoded_ && (d < -.5f || d > extent - .5f)) continue;
+              if (!reflect && (d < -.5f || d > extent - .5f)) continue;
               const auto first = line + address(pos) * std::ptrdiff_t(stride);
               const auto next = line + address(pos + sign) * std::ptrdiff_t(stride);
               for (int k = 0; k < run; ++k) {
                 for (int c = 0; c < 4; ++c) {
                   const float a = src[first + 4 * k + c], b = src[next + 4 * k + c];
-                  const float sample = a + tap.fraction * (b - a);
+                  const float raw = a + tap.fraction * (b - a);
+                  const float sample = matteEdges_ == MatteEdges::Discard ? rgba8::filteredByte(raw) : raw;
                   result[i + k][c] += tap.weight *
                       (c == 3 || encodedSamples ? sample : linear[int(sample * 16 + .5f)]);
                 }
@@ -182,12 +198,12 @@ class GaussianBlur {
 
   struct FullResolution {};
   GaussianBlur(const Sampler& full, float amount, FullResolution)
-      : samples_(amount), mirrorEncoded_(false), directional_(false), size(full) {}
+      : samples_(amount), directional_(false), size(full) {}
 
  public:
   const Sampler size;
   GaussianBlur(const Sampler& full, float amount, bool directional = false)
-      : samples_(samples(amount)), mirrorEncoded_(false), directional_(directional),
+      : samples_(samples(amount)), directional_(directional),
         size(reduce(full.width, amount, directional), reduce(full.height, amount, directional)) {}
 
   static void fullResolution(const Sampler& image, Pixels src, Output dst,
@@ -212,11 +228,12 @@ class GaussianBlur {
     return blur;
   }
 
-  static GaussianBlur matte(const Sampler& full, float amount, float quality) {
+  static GaussianBlur matte(const Sampler& full, float amount, float quality,
+                            MatteEdges edges = MatteEdges::Reflect) {
     if (!(quality >= 0 && quality <= 1)) throw std::invalid_argument("Invalid matte quality");
     GaussianBlur blur(full, amount);
     blur.samples_ *= std::pow(10.f, 2 * quality - 1);
-    blur.mirrorEncoded_ = true;
+    blur.matteEdges_ = edges;
     return blur;
   }
 
@@ -227,7 +244,7 @@ class GaussianBlur {
     const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
     samples_ = (directional_ ? directionalSamples(amount) : samples(amount)) * strength *
         (quality < .5f ? std::pow(10.f, 2 * quality - 1) : 4 * quality - 1);
-    const bool snapPlate = both && !directional_;
+    const bool snapPlate = !directional_;
     parallelPass(size, reduced, [&](float x, float y, std::size_t) {
       if (snapPlate) return samplePlate(full, src, {x / size.width, y / size.height});
       return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
