@@ -222,9 +222,13 @@ class Composition {
       drawUpright(*size, data, mapping, clip, out, opacity, layer.blend);
       return;
     }
+    const bool direct = !isolated && layer.frameOverlay();
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
-      return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
+      if (clip && !uv.inside()) return Color{};
+      // A frame overlay retains the sampler's four fractional bits until the blend.
+      if (direct) return rgba8::sampleBytesXY(*size, data, uv.u * size->width, uv.v * size->height);
+      return samplePlate(*size, data, uv, mapping.split);
     };
     const auto unmult = [&](Color pixel) {
       if (layer.unmultUpper > 0) {
