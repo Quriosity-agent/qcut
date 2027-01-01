@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2027.01.01.2] - 2027-01-01
+
+### Improved
+
+- QCut for macOS, Windows and Linux now ships with FFmpeg and FFprobe 9.1 for media inspection and export. (#589)
+
+### Fixed
+
+- Keep the full video and audio duration when exporting timelines with images or stickers. (#589)
+- Keep animated clips and stickers visible while scaling or rotating them, and support longer filter graphs in complex exports. (#589)
+
 ## [2027.01.01.1] - 2027-01-01
 
 ### Improved
