@@ -41,7 +41,24 @@ void test_texel_tie() {
   assert(output[4 * (2 * frame.width + 7)] == 175);
 }
 
+void test_particle_frequency_order() {
+  for (auto image : {Sampler(256, 144), Sampler(144, 256)}) {
+    const Sampler field(image.width / 4, image.height / 4);
+    const ae::Turbulence noise{1, 1.5f, 3.5f, .25f, true, 10, false, .02f};
+    std::vector<std::uint8_t> src(4 * image.width * image.height), dst(src.size()), scratch;
+    std::vector<std::uint8_t> separate(4 * field.width * field.height), folded(separate.size());
+    noise.displacement(field, separate);
+    noise.displacement(field, folded, ae::Turbulence::gradient, true);
+    assert(folded != separate);
+    noise.draw(image, src, dst, scratch, true);
+    assert(scratch == folded);
+    noise.draw(image, src, dst, scratch);
+    assert(scratch == separate);
+  }
+}
+
 int main() {
+  test_particle_frequency_order();
   test_texel_tie();
   // Both axes use the same centered transform on an exact square grid.
   const Axis x(256, 720, 3.5f, 9, false, 1);
