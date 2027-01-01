@@ -220,8 +220,9 @@ class Composition {
       });
       return;
     }
-    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
-        mapping.rotation % 180 == 0 && layer.postScale == 1 && layer.unmultUpper == 0) {
+    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion &&
+        !layer.projectedSequence && !mapping.split && mapping.rotation % 180 == 0 &&
+        layer.postScale == 1 && layer.unmultUpper == 0) {
       drawUpright(*size, data, mapping, clip, out, opacity, layer.blend);
       return;
     }
