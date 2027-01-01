@@ -1,3 +1,4 @@
+import type { CapCutE2eTool, ToolVersionReport } from "./runtime.js";
 import type { StickerAlphaComparison } from "./visual-alpha.js";
 import { validateVisualOracleManifestValue } from "./visual-contract-manifest-validation.js";
 import type { DissolveFramePlan } from "./visual-frame-plan.js";
@@ -73,10 +74,7 @@ export interface VisualOracleManifest {
 		source: VisualFileEvidence;
 		status: VisualVerificationStatus;
 	};
-	toolchain: {
-		ffmpeg: { banner: string; path: string; version: "8.1.2" };
-		ffprobe: { banner: string; path: string; version: "8.1.2" };
-	};
+	toolchain: Record<CapCutE2eTool, ToolVersionReport>;
 }
 
 export function deriveVerificationStatus({
