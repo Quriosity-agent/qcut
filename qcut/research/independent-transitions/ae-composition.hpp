@@ -5,6 +5,7 @@
 #include "ae-layers.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-composition-clock.hpp"
 #include "ae-composition-graph.hpp"
 #include "sampling-rgba8.hpp"
 #include <cstring>
@@ -308,23 +309,9 @@ class Composition {
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
                textures >= 0 && textures <= (group_.base == "graph" ? static_cast<int>(TextureUsage{}.size()) : 10));
-    // These legacy graphs disagree with their native composition clocks in
-    // opposite directions. A 10 µs offset can cross a keyframe boundary.
-    if (group_.base == "graph" && layers == 11 && textures == 1) {
-      if (archive_.preset() == "ae-sliding-film" && archive_.version() == "078e7d146770d27b34055c56ae547eea" &&
-          duration_ == 2 && trim_ == 0) {
-        trim_ = 1e-5;
-      }
-      if (archive_.preset() == "ae-liquid" && archive_.version() == "4f3d7423079853528cb5b026ec8badc2" &&
-          duration_ == 1.24 && trim_ == 1e-5) {
-        trim_ = 0;
-      }
-    }
-    if (group_.base == "graph" && layers == 8 && textures == 0 && duration_ == .933333 &&
-        trim_ == 0 && archive_.preset() == "ae-pop-card" &&
-        archive_.version() == "4ba1f59ec0e81436180cf8b061e26ab6") {
-      trim_ = 1e-5;
-    }
+    const CompositionClock clock{archive_.preset(), archive_.version(), group_.base,
+                                 duration_, layers, textures};
+    trim_ = clock.endTrim(trim_);
     const float aspect = float(width) / height;
     TextureUsage used{};
     if (group_.base == "graph") {
