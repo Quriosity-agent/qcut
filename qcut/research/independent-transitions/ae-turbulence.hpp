@@ -227,6 +227,10 @@ struct Turbulence {
 
   void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
             Pixels scratch, float scale, const Sampler& source) const {
+#ifdef QCUT_METAL_AE_MOTION
+    if (origin != WarpOrigin::Texel && source.width == image.width && source.height == image.height &&
+        metalWarp(image, src, out, plane, scratch, scale)) return;
+#endif
     std::optional<RasterGrid> grid;
     if (origin != WarpOrigin::Texel && reflect && !pinEdges) grid.emplace(image);
     const float gainX = scale / image.width, gainY = scale / image.height;
