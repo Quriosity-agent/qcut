@@ -10,6 +10,7 @@
 #include "ae-print-grain.hpp"
 #include "ae-shutter-projection.hpp"
 #include "ae-turbulence.hpp"
+#include <numbers>
 
 namespace qcut::transitions {
 
@@ -172,7 +173,11 @@ class GoldDust {
     // The plate is static. Preserve the four fractional bits of the red sample
     // until overlay, as a one-level difference redirects the displacement.
     ae::ShutterProjection camera;
-    const float distance = camera.setLens(image, image, 39.6);
+    constexpr double horizontalFov = 39.6;
+    const float distance = camera.setLens(image, image, horizontalFov);
+    // The horizontal focal length is independent of the vertical aspect correction.
+    const float horizontalFocal = float(1. / std::tan(horizontalFov * std::numbers::pi / 360));
+    camera.projection[0] = 1.f / horizontalFocal;
     constexpr float scale = 136.f / 135;
     camera.frames[0] = {
         {scale * (float(image.width) / image.height), 0, 0, 0},
