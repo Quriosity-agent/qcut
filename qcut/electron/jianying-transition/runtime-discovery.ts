@@ -132,11 +132,11 @@ async function findAppBundle(): Promise<string | null> {
 	return results.find((result) => result.usable)?.candidate ?? null;
 }
 
-function runtimeRootCandidates({
-	appBundlePath,
+export function runtimeRootCandidates({
+	appBundlePaths = appBundleCandidates(),
 }: {
-	appBundlePath: string | null;
-}): string[] {
+	appBundlePaths?: string[];
+} = {}): string[] {
 	const overrides = uniquePaths({
 		paths: [
 			process.env.QCUT_JIANYING_RUNTIME_ROOT,
@@ -151,7 +151,7 @@ function runtimeRootCandidates({
 			projectRoot
 				? path.join(projectRoot, ".local", "jianying-runtime")
 				: undefined,
-			appBundlePath ? path.join(appBundlePath, "Contents") : undefined,
+			...appBundlePaths.map((bundle) => path.join(bundle, "Contents")),
 		],
 	});
 }
@@ -221,7 +221,9 @@ async function selectRuntimeRoot({
 	appBundlePath: string | null;
 	bridgePath: string | null;
 }): Promise<RuntimeSelection> {
-	const candidates = runtimeRootCandidates({ appBundlePath });
+	const candidates = runtimeRootCandidates({
+		appBundlePaths: appBundlePath ? [appBundlePath] : [],
+	});
 	const checks = await Promise.all(
 		candidates.map(async (runtimeRootPath) => ({
 			runtimeRootPath,
