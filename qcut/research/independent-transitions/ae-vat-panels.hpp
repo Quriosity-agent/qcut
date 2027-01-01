@@ -75,8 +75,17 @@ class VatPanels {
     // The frame clock includes the final key, while the atlas has 180 rows.
     const double progress = std::clamp(time / 2, 0., 1.);
     const int row = std::min(frameCount-1, int(std::round(progress * frameCount*frameCount / (frameCount+1))));
+    const float strength = blend_.at(time);
+    scratch.resize(out.size());
+    const std::span<const VatPanel> panels(panels_.data() + row * count_, count_);
+#ifdef QCUT_METAL_FXAA
+    if (metalVatPanels(image, a, b, scratch, panels, strength)) {
+      fxaa(image, scratch, out);
+      return;
+    }
+#endif
     for (int j = 0; j < count_; ++j) {
-      const auto& p = panels_[row*count_ + j];
+      const auto& p = panels[j];
       const float scale = .5f / (tangent * (2-p.z));
       // Coverage and interpolated UVs share the same 8-bit subpixel grid.
       const auto project = [&](float v, float extent) {
@@ -90,8 +99,6 @@ class VatPanels {
     // Front-facing mesh triangles are submitted before the reverse faces.
     std::stable_partition(rects.begin(), rects.begin()+count_,
                           [&](const Rect& p) { return p.source.data() == a.data(); });
-    const float strength = blend_.at(time);
-    scratch.resize(out.size());
     parallelPass(image, scratch, [&](float x, float y, std::size_t) {
       float depth = -33;
       Color result{};
