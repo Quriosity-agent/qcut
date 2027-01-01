@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
+#include "ae-graph-motion.hpp"
 #include "ae-pan-shutter.hpp"
 #include "ae-split-slide.hpp"
 #include "ae-stretch-shutter.hpp"
@@ -51,8 +52,28 @@ bool checkDisplacement(const Sampler& grid) {
   return true;
 }
 
+bool checkRadialPhase() {
+  const Sampler size{256, 144};
+  std::vector<uint8_t> source(4 * size.width * size.height), output(source.size());
+  for (std::size_t y = 0; y < size.height; ++y) {
+    for (std::size_t x = 228; x < size.width; ++x) {
+      const auto index = 4 * (y * size.width + x);
+      source[index] = 255;
+      source[index + 3] = y < size.height / 2 ? 0 : 255;
+    }
+  }
+  if (!MotionBlur{.zoomAmount = .25f}.metal(size, source, output)) return false;
+  // At this sample the two interpolation origins straddle the jitter wrap.
+  const auto edge = 4 * (72 * size.width + 240);
+  return std::abs(output[edge] - 120) <= 1 && std::abs(output[edge + 3] - 117) <= 1;
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
+  if (@available(macOS 10.15, *)) {
+    if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1] &&
+        !checkRadialPhase()) return 80;
+  }
   const Sampler size{65, 37};
   std::vector<uint8_t> source(4 * size.width * size.height), output(source.size());
   for (std::size_t i = 0; i < source.size(); ++i) source[i] = (17 * i + 29) % 251;
