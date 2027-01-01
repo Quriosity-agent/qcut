@@ -1,3 +1,4 @@
+import { INDEPENDENT_TRANSITIONS } from "../../../../../../electron/native-pipeline/transitions/independent-presets";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTransitionOps } from "@/stores/timeline/timeline-transition-ops";
 import type { TimelineStore } from "@/stores/timeline/types";
@@ -199,6 +200,35 @@ describe("Claude track bridge transitions", () => {
 			});
 			expect(saved[0].packageHash).toBeUndefined();
 		}
+	});
+
+	it("forwards a recorded camera through timeline apply", () => {
+		const preset = INDEPENDENT_TRANSITIONS.find(
+			({ id }) => id === "camera-screen-spin"
+		);
+		if (!preset) throw new Error("Missing scatter preset");
+		const { state, store } = makeTransitionStore();
+		storeMocks.getState.mockReturnValue(store);
+		const { trackHandler, sendResponse } = setupHandler();
+		const cameraLayout = {
+			layoutDraws: Array.from({ length: 96 }, (_, i) => i / 96),
+			tweenClock: "1:1",
+		};
+		trackHandler(
+			addTransitionRequest({
+				transition: {
+					presetId: preset.nativeId,
+					packageHash: preset.packageHash,
+					type: "glass-refraction",
+					engine: "jianying-local",
+					cameraLayout,
+				},
+			})
+		);
+		expect(sendResponse.mock.calls.at(-1)?.[1]).toMatchObject({
+			success: true,
+		});
+		expect(state.tracks[0].transitions?.[0]).toMatchObject({ cameraLayout });
 	});
 
 	it("persists engine and packageHash for jianying-local transitions", () => {
