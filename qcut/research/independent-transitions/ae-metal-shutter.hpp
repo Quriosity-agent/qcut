@@ -9,7 +9,8 @@ struct Projection {
   CameraPlane frames[6];
   float4x4 inverse;
   float dither, border;
-  uint taps, composite;
+  uint taps;
+  ushort composite, twoSided;
 };
 
 // Intersect the extended layer before mapping back to the central tile.
@@ -34,13 +35,44 @@ float2 shutterUV(constant CameraPlane& plane, float3 ray) {
   return mix(float2(-4.5f), float2(5.5f), saturate(hit));
 }
 
+// A turning card can expose its reverse between shutter samples. Keep the
+// signed determinant so reversing the winding preserves the interpolated UV.
+float2 cardHit(float3 origin, float3 a, float3 b, float3 ray) {
+  const float3 first = a - origin, projected = cross(ray, b - origin);
+  const float area = dot(first, projected);
+  if (abs(area) <= 1e-7f) return -1;
+  const float u = dot(projected, -origin) / area;
+  const float v = dot(ray, cross(-origin, first)) / area;
+  if (u < 0 || v < 0 || u + v > 1) return -1;
+  return float2(u, v);
+}
+
+float2 cardUV(constant CameraPlane& plane, float3 ray) {
+  const float4x4 model(plane.right, plane.up, float4(0), plane.center);
+  const float3 ll = (model * float4(-10, -10, 0, 1)).xyz;
+  const float3 lr = (model * float4(10, -10, 0, 1)).xyz;
+  const float3 ul = (model * float4(-10, 10, 0, 1)).xyz;
+  const float3 ur = (model * float4(10, 10, 0, 1)).xyz;
+  // Each triangle expands toward the other in camera space.
+  const float3 dx(1e-5f, 0, 0), dy(0, 1e-5f, 0);
+  const float2 low = cardHit(ll, lr + dx, ul + dy, ray);
+  if (low.x >= 0)
+    return -4.5f * (1 - low.x - low.y) + float2(5.5f, -4.5f) * low.x +
+           float2(-4.5f, 5.5f) * low.y;
+  const float2 high = cardHit(ul - dx, lr - dy, ur, ray);
+  if (high.x < 0) return -10000;
+  return float2(-4.5f, 5.5f) * (1 - high.x - high.y) +
+         float2(5.5f, -4.5f) * high.x + 5.5f * high.y;
+}
+
 fragment float4 shutterFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                              texture2d<float, access::read> base [[texture(1)]],
                              constant Projection& proj [[buffer(0)]]) {
   const float4 local = proj.inverse * float4(pixel.uv * 2 - 1, 0, 1);
   const float3 ray = fast::normalize(local.xyz / local.w);
   float2 path[6];
-  for (uint i = 0; i < 6; ++i) path[i] = shutterUV(proj.frames[i], ray);
+  for (uint i = 0; i < 6; ++i)
+    path[i] = proj.twoSided ? cardUV(proj.frames[i], ray) : shutterUV(proj.frames[i], ray);
   float4 sum = 0;
   for (uint k = 0; k < proj.taps; ++k) {
     const float2 seed((k + pixel.uv.x) * 13.517f, k * (pixel.uv.y * 13.517f));
