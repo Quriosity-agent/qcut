@@ -197,8 +197,8 @@ class GoldDust {
       for (auto row = begin; row < end; ++row) {
         for (std::size_t column = 0; column < image.width; ++column) {
           const float x = column + .5f, y = row + .5f;
-          const float u = x / image.height, v = 1 - y / image.height;
-          noise_[row * image.width + column] = ae::PrintGrain::particle(u, v, power);
+          const float u = x / image.width, v = (image.height - y) / image.height;
+          noise_[row * image.width + column] = ae::PrintGrain::PlateGrain(image, u, v).particle(power);
         }
       }
     });
