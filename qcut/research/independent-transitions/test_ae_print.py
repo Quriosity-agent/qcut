@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from test_ae_media import A, MediaFixture, np
+from test_ae_media import A, B, MediaFixture, np
 
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")
@@ -52,6 +52,18 @@ class PrintTests(MediaFixture):
             self.assertTrue((screen[:, :, :3] <= 128).all())
             if w > 1:
                 self.assertGreater(screen[:, :, 1].std(), 10)
+
+    def test_print_camera_mirrors_before_coverage(self):
+        screen = dict(id="ink", op="print-dots", inputs=["A"], frequency=4)
+        card = dict(id="card", op="window", inputs=["ink", "B"], mirror=True,
+                    pose=dict(width=.5, height=.5, degrees=-3))
+        grain = dict(id="grain", op="print-grain", inputs=["card"], amount=0)
+        for width, height in ((48, 32), (32, 48)):
+            image = self.frames([screen, card, grain], width, height)[2]
+            np.testing.assert_array_equal(image, np.full_like(image, B))
+            clipped = self.frames([screen, dict(card, mirror=False), grain], width, height)[2]
+            np.testing.assert_array_equal(clipped[height // 2, width // 2], B)
+            self.assertFalse(np.array_equal(clipped[0, 0], B))
 
     def test_half_width_uses_output_dimensions_at_both_aspects(self):
         tile = np.full((3, 3, 4), 255, np.uint8)
