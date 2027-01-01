@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-split-easing.hpp"
 #include <span>
 
 namespace qcut::transitions::ae {
@@ -51,6 +52,12 @@ class AnimatedValue {
       previousValue = value;
       previousCurve = curve;
       hold = step;
+    }
+    if (!angle && spatial == Spatial::None && !equalKeyOffsets) {
+      if (auto original = restoreSplitEasing(segments)) {
+        curve_ = std::move(original);
+        return;
+      }
     }
     curve_.emplace(std::move(segments));
   }
