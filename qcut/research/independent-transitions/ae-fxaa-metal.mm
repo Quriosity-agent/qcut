@@ -1,5 +1,8 @@
 #include <array>
 #include "metal-surfaces.hpp"
+#ifdef QCUT_METAL_FXAA
+#include "ae-vat-panels-metal.hpp"
+#endif
 
 namespace qcut::transitions::ae {
 namespace {
