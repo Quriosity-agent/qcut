@@ -128,11 +128,12 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       panel.view[13] = camera.y;
     }
     panel.projection = inversePanelProjection(focal, aspect);
-    panel.localPadding = tilted || pose.localPadding;
+    const bool keyed = pose.softKey && pose.bottomTexture;
+    panel.localPadding = tilted || pose.localPadding || keyed;
     panel.mirror = pose.mirror;
     panel.bottomTexture = pose.bottomTexture;
     PanelRenderer renderer;
-    if (tilted || pose.videoPlate) {
+    if (tilted || pose.videoPlate || keyed) {
       // Project and blend before RGBA8 quantization can erase fractional coverage.
       panel.opacity = pose.opacity;
       if (renderer.renderOver(size, src, dst, panel)) return;
