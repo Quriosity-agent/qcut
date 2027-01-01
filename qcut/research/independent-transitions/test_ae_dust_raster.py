@@ -9,6 +9,7 @@ import unittest
 
 
 PROBE = r"""
+#define QCUT_METAL_PARTICLES
 #include "ae-dust.hpp"
 #include <cassert>
 
@@ -151,6 +152,44 @@ void softEdges(const Sampler& image) {
     }
 }
 
+namespace qcut::transitions::ae {
+static bool gpuReady;
+static int attempts;
+bool metalDustField(Output out) {
+  ++attempts;
+  std::fill(out.begin(), out.end(), 42);
+  return gpuReady;
+}
+}
+
+void foldedOctaves() {
+  constexpr float ratio = 100.f * (1.f / 56);
+  for (int octave : {0, 1, 3, 7}) {
+    Turbulence::Axis axis(256, 720, 1, octave, false, 1, 0, true);
+    for (int i = 0; i < 256; ++i) {
+      float p = (i + .5f) / 256 - 10;
+      for (int level = 1; level < octave; ++level)
+        p = ((p - .5f) + .5f) * ratio;
+      if (octave) p = (p - .5f) + .5f;
+      const float coordinate = p * (octave ? 7.2f * ratio : 7.2f);
+      const auto cell = axis.cells[i];
+      assert(axis.coordinates[cell.index] == std::floor(coordinate));
+      assert(cell.fraction == coordinate - std::floor(coordinate));
+    }
+  }
+}
+
+void unavailableGpu() {
+  gpuReady = true;
+  const Dust::Noise ready;
+  assert(ready.data == Frame(ready.data.size(), 42));
+  gpuReady = false;
+  const Dust::Noise fallback;
+  Frame expected(fallback.data.size());
+  Turbulence{1, 0, 1, 1, false, 8}.displacement(fallback.plane, expected, Dust::gradient, true);
+  assert(attempts == 2 && expected != ready.data && expected == fallback.data);
+}
+
 void tileSeams() {
   Dust::Noise noise;
   std::fill(noise.data.begin(), noise.data.end(), 0);
@@ -174,6 +213,8 @@ void tileSeams() {
 }
 
 int main() {
+  foldedOctaves();
+  unavailableGpu();
   tileSeams();
   sharedEdges();
   for (const Sampler& image : {Sampler{24, 14}, Sampler{14, 24}}) {
