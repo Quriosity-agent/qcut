@@ -4,7 +4,16 @@
 
 namespace qcut::transitions::ae {
 
+struct ParticleGrain {
+  float scale;
+  float contrast = .3f;
+  float saturation = .3f;
+
+  float power() const { return 2 / std::max(.1f, scale); }
+};
+
 #ifdef QCUT_METAL_AE_MOTION
+bool metalParticleGrain(const Sampler&, std::span<float>, ParticleGrain settings);
 bool metalConvergenceGrain(const Sampler&, std::span<std::array<float, 2>>, float seed);
 bool metalParticleGrain(const Sampler&, std::span<float>, float power);
 bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&);
@@ -91,13 +100,18 @@ class PrintGrain {
               255 * .88f * secondary.grain(512, 1.f / 11, seed + 2)};
     }
 
-    float particle(float power) const {
+    float particle(ParticleGrain style) const {
+      return particle(style.power(), style.contrast, style.saturation);
+    }
+
+    float particle(float power, float contrast = .3f, float saturation = .3f) const {
       const float cells = std::exp2(std::floor(power)), blend = frac(power);
       const float red = primary.grain(cells, blend, 0);
       const float green = secondary.grain(cells, blend, 2);
       const float blue = secondary.grain(cells, blend, 4);
       const float gray = (.42f * red + 1.414f * green + .18f * blue) / 2.014f;
-      return 4 * std::lerp(gray, red, .6f);
+      const float gain = 1 + (contrast > 0 ? 10 * contrast : contrast);
+      return gain * std::lerp(gray, red, 2 * saturation);
     }
 
    private:
