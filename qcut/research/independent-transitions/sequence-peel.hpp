@@ -151,7 +151,7 @@ class Peel {
       // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
       return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
     };
-    ae::rasterTriangle<ae::MeshRaster::SnappedBottomLeft>(image, sheet_, va, vb, vc, shade, begin, end);
+    ae::rasterTriangle<ae::MeshRaster::SnappedTopLeft>(image, sheet_, va, vb, vc, shade, begin, end);
   }
 
  public:
