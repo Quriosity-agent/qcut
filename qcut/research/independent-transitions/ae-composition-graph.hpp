@@ -231,11 +231,6 @@ class CompositionGraph {
       warpUV_ = archive.readWarpUV();
       return;
     }
-    readShadows(archive);
-  }
-
-  void readShadows(MediaArchive& archive) {
-    if (!archive.hasNextTexture()) return;
     for (const auto& node : nodes_) {
       if ((node.op == "circle-bokeh" || node.op == "adaptive-bokeh") && node.dark > 0) {
         shadows_.emplace(archive);
