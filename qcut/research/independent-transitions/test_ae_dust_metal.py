@@ -1,15 +1,10 @@
 """Check the packed displacement field and the instanced dust rasterizer."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import sys
-import tempfile
 import unittest
 
+from cpp_probe import run_metal_probe
 
-ROOT = Path(__file__).resolve().parent
+
 PROBE = r"""
 #include "ae-dust.hpp"
 #include "ae-metal.hpp"
@@ -102,23 +97,10 @@ int main() {
 """
 
 
-@unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
 class DustMetalTests(unittest.TestCase):
     def test_noise_carries_and_cpu_decode(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as work:
-            binary = Path(work) / "dust-metal"
-            subprocess.run([
-                *compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I", ROOT, "-DQCUT_METAL_PARTICLES", "-fobjc-arc",
-                "-framework", "Metal", "-framework", "Foundation",
-                ROOT / "particle-metal.mm", "-fno-access-control",
-                "-x", "objective-c++", "-", "-o", binary,
-            ], input=PROBE, text=True, check=True, timeout=90)
-            result = subprocess.run([binary], timeout=30)
-            if result.returncode == 77:
-                self.skipTest("Shared Metal textures unavailable")
-            result.check_returncode()
+        run_metal_probe(PROBE, implementation="particle-metal.mm", feature="PARTICLES",
+                        flags=("-fno-access-control",))
 
 
 if __name__ == "__main__":
