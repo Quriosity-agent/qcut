@@ -10,6 +10,7 @@ import unittest
 PROBE = r"""
 #import <Metal/Metal.h>
 #include "window-effect.hpp"
+#include "ae-window.hpp"
 #include "ae-comic-sheet.hpp"
 #include <cassert>
 
@@ -31,6 +32,28 @@ void check(int w, int h, int expected, int tolerance) {
   assert(out != saved);
   effect.render(a, b, out, .9);
   assert(out == saved);
+}
+
+void videoPlate() {
+  constexpr int w = 65, h = 65, center = 4 * (w * (h / 2) + w / 2);
+  const Sampler image(w, h);
+  std::vector<std::uint8_t> front(4 * w * h), back(front.size()), scratch;
+  for (std::size_t i = 0; i < back.size(); i += 4) back[i] = back[i + 3] = 255;
+  // The sampler sees 1/4 byte of alpha from the neighbouring texel.
+  front[center + 1] = 12;
+  front[center - 4 + 3] = 1;
+  ae::WindowPose pose;
+  pose.cx += .25f / w;
+  pose.horizontalFov = 39.6;
+  pose.videoPlate = true;
+  ae::renderWindow(image, front, back, pose, scratch);
+  assert(back[center] == 255 && back[center + 1] == 9 && back[center + 3] == 255);
+  assert(back[0] == 255 && back[3] == 255);
+
+  front[center - 4 + 3] = 0;
+  std::fill(back.begin(), back.end(), 0);
+  ae::renderWindow(image, front, back, pose, scratch);
+  assert(back[center + 1] == 0 && back[center + 3] == 0);
 }
 
 void screens() {
@@ -134,6 +157,7 @@ int main() {
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
   filmEdges();
   comicPanels();
+  videoPlate();
   screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);
