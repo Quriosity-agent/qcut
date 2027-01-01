@@ -186,10 +186,10 @@ class GoldDust {
     if (noiseWidth_ == image.width && noise_.size() == pixels) return;
     noise_.resize(pixels);
     noiseWidth_ = image.width;
-    constexpr float power = 2 / .21f;
+    constexpr ae::ParticleGrain grain{.21f};
 #ifdef QCUT_METAL_AE_MOTION
     preparePlate(image, atlas);
-    if (ae::metalParticleGrain(image, noise_, power)) return;
+    if (ae::metalParticleGrain(image, noise_, grain)) return;
 #else
     (void)atlas;
 #endif
@@ -198,7 +198,7 @@ class GoldDust {
         for (std::size_t column = 0; column < image.width; ++column) {
           const float x = column + .5f, y = row + .5f;
           const float u = x / image.width, v = (image.height - y) / image.height;
-          noise_[row * image.width + column] = ae::PrintGrain::PlateGrain(image, u, v).particle(power);
+          noise_[row * image.width + column] = ae::PrintGrain::PlateGrain(image, u, v).particle(grain);
         }
       }
     });
@@ -212,8 +212,9 @@ class GoldDust {
     map_.resize(pixels * 4);
     ae::parallelPass(image, map_, [&](float x, float y, std::size_t i) {
       const float c = std::nearbyint(a[i] * gain);
-      const float grain = std::min(c, 255 - c) * noise_[i / 4];
-      const float base = std::clamp(std::nearbyint(c + grain), 0.f, 255.f);
+      const float grey = c / 255, grain = noise_[i / 4];
+      const float grainColor = grey < .5f ? grey * (1 + grain) : 1 - (1 - grey) * (1 - grain);
+      const float base = std::clamp(rgba8::toByte(grainColor), 0.f, 255.f);
       const float u = .5f + (x / image.width - .5f) * 135 / 136;
       const float v = .5f + (y / image.height - .5f) * 135 / 136;
       const auto plate = projected_.empty() ? sequence::sample(atlas.size, atlas.pixels, u, v)
