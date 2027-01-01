@@ -140,20 +140,26 @@ float2 screenHit(float3 start, float3 first, float3 second, float3 ray) {
   return float2(u, v);
 }
 
+// Negative UVs are valid inside the padded region of a mirrored card.
+struct PanelHit {
+  float2 uv;
+  bool covered;
+};
+
 template <bool local>
-float2 panelUV(float2 uv, constant Screen& p) {
+PanelHit panelUV(float2 uv, constant Screen& p) {
   const float3 ray = panelRay(uv, p.projection);
   const auto corners = panelCorners<local>(p.view);
   const float2 ll(-4.5f, -4.5f), lr(5.5f, -4.5f), ul(-4.5f, 5.5f), ur(5.5f, 5.5f);
   const float2 frontLower = screenHit(corners.lowerLeft, corners.rightX, corners.leftY, ray);
-  if (frontLower.x >= 0) return interpolateUV(ll, lr, ul, frontLower);
+  if (frontLower.x >= 0) return {interpolateUV(ll, lr, ul, frontLower), true};
   const float2 frontUpper = screenHit(corners.leftX, corners.rightY, corners.upperRight, ray);
-  if (frontUpper.x >= 0) return interpolateUV(ul, lr, ur, frontUpper);
+  if (frontUpper.x >= 0) return {interpolateUV(ul, lr, ur, frontUpper), true};
   const float2 backLower = screenHit(corners.lowerLeft, corners.leftY, corners.rightX, ray);
-  if (backLower.x >= 0) return interpolateUV(ll, ul, lr, backLower);
+  if (backLower.x >= 0) return {interpolateUV(ll, ul, lr, backLower), true};
   const float2 backUpper = screenHit(corners.leftX, corners.upperRight, corners.rightY, ray);
-  if (backUpper.x >= 0) return interpolateUV(ul, ur, lr, backUpper);
-  return -1;
+  if (backUpper.x >= 0) return {interpolateUV(ul, ur, lr, backUpper), true};
+  return {float2(0), false};
 }
 
 fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buffer(0)]],
@@ -161,7 +167,9 @@ fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buff
                                texture2d<float, access::read> prev [[texture(1)]],
                                constant uint& first [[buffer(1)]]) {
   const float4 back = first ? float4(0, 0, 0, p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
-  float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
+  const PanelHit hit = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
+  if (!hit.covered) return back;
+  float2 uv = hit.uv;
   if (p.mirror) {
     const float2 d = uv - 1;
     uv = abs(d - 2 * floor(d / 2) - 1);
