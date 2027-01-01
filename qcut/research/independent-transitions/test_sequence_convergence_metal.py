@@ -8,6 +8,7 @@ from cpp_probe import run_metal_probe
 PROBE = r"""
 #include "ae-metal.hpp"
 #include "sequence-convergence-blur.hpp"
+#include "sequence-convergence-resolve.hpp"
 #include <cassert>
 
 using namespace qcut::transitions;
@@ -60,10 +61,52 @@ void glow() {
     for (int j = 0; j < 3; ++j) assert(field[i + j] <= field[i + 3]);
 }
 
+void maskedBands() {
+  const Sampler image(27, 21), mask(7, 5), reduced(9, 7);
+  Buffer src(27 * 21 * 4, 200), alpha(7 * 5 * 4, 0), out(src.size());
+  for (std::size_t i = 0; i < alpha.size(); i += 4) {
+    alpha[i] = 255;
+    alpha[i + 1] = 255;
+  }
+  assert(Blur::metalBand(image, mask, src, alpha, image, out, 1, 0) && out == src);
+  assert(Blur::metalBand(image, mask, src, alpha, image, out, 2, 0));
+  assert(out == Buffer(src.size()));
+  assert(Blur::metalBand(image, mask, src, alpha, reduced, out, 0, 0));
+  assert(out[(3 * 9 + 4) * 4] == 200 && out[0] < 200);
+  assert(Blur::metalBand(image, mask, src, alpha, reduced, out, 0, 2));
+  assert(!Blur::metalBand(image, mask, src, alpha, reduced, out, 1, 2));
+  assert(!Blur::metalBand(image, mask, src, alpha, image, out, 4, 2));
+  assert(!Blur::metalBand(image, mask, src, alpha, image, out, 0, -1));
+  assert(!Blur::metalBand(image, mask, src, alpha, image, alpha, 0, 0));
+}
+
+void composite() {
+  const Sampler image(7, 5);
+  Buffer left(7 * 5 * 4), right(left.size()), background(left.size()), out(left.size());
+  Buffer grade(512 * 512 * 4), sparks(720 * 720 * 4), matte(500 * 500 * 4, 255);
+  for (std::size_t i = 0; i < left.size(); i += 4) {
+    background[i] = i;
+    background[i + 1] = 20;
+    background[i + 3] = 255;
+  }
+  ConvergenceResolve pass{left, right, background, grade, sparks, matte, 0, 0, 1, 1};
+  assert(pass.metal(image, out) && out == background);
+  for (std::size_t i = 0; i < right.size(); i += 4) right[i + 3] = 255;
+  assert(pass.metal(image, out) && out == right);
+  assert(!pass.metal(image, Output(out).subspan(4)));
+  pass.fill = NAN;
+  assert(!pass.metal(image, out));
+  pass.fill = 1;
+  pass.matte = Pixels(matte).subspan(4);
+  assert(!pass.metal(image, out));
+}
+
 int main() {
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
   masks();
   glow();
+  maskedBands();
+  composite();
 }
 """
 
