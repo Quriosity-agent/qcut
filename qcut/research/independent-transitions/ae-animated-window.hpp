@@ -91,6 +91,7 @@ struct AnimatedWindow {
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
   bool softKey = false, inflatedPlate = false, anchoredStrip = false;
+  bool printSurface = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false, portraitCard = false;
 
@@ -248,6 +249,16 @@ struct AnimatedWindow {
       }
     }
     pose.expanded = path.has_value() || anchorX != .5f || anchorY != .5f;
+    if (printSurface && !path && !parentScale && !parentPath && !tilt && !halfOpen &&
+        !inner && anchorX == .5f && anchorY == .5f) {
+      // Print layers store float positions in a 1080-unit square before camera placement.
+      const double aspect = double(size.width) / size.height;
+      const float x = origin[0] * 1080, y = origin[1] * 1080;
+      pose.parentCamera = {float((x / 540. - 1) * aspect), float(1 - y / 540.),
+                           float(pose.width), float(pose.height)};
+      pose.horizontalFov = 39.6;
+      pose.expanded = true;
+    }
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
     if (center && angle != 0 && (pose.radius || pose.feather)) pose.localPadding = true;
