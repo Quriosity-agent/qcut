@@ -124,6 +124,8 @@ const hostPreviewVersions = new Map([
 	["move-up", "measured-seam-v2"],
 	["move-down", "measured-seam-v2"],
 	["radial-zoom", "radial-phase-v1"],
+	["speed-push", "canvas-phase-v1"],
+	["exposure-push", "canvas-phase-v1"],
 	["page-turn", "raster-curl-v2"],
 	["shake-zoom", "shutter-order-v1"],
 	["circle-mask-in", "iris-coverage-v1"],
@@ -159,8 +161,8 @@ const hostPreviewVersions = new Map([
 	["vertical-lines", "scan-rounding-v1"],
 	["glitch", "scan-rounding-v1"],
 	["light-rays", "filtered-light-v1"],
-	["strong-rays", "displaced-edge-v1"],
-	["lua-grand-disc", "spin-sampling-v1"],
+	["strong-rays", "displaced-edge-v2"],
+	["lua-grand-disc", "spin-sampling-v2"],
 	["exposure-white", "normalized-flash-v1"],
 	["flash-white", "normalized-flash-v1"],
 	["flash-black", "normalized-flash-v1"],
@@ -274,14 +276,14 @@ for (const id of [
 }
 
 mediaPreviewVersions.set("seq-thermal", "filtered-sequence-v2");
-mediaPreviewVersions.set("seq-peel", "peel-raster-v1");
+mediaPreviewVersions.set("seq-peel", "peel-raster-v2");
 
-mediaPreviewVersions.set("seq-convergence", "sequence-clock-v4");
-mediaPreviewVersions.set("seq-gold-dust", "particle-frequency-v1");
+mediaPreviewVersions.set("seq-convergence", "sequence-clock-v5");
+mediaPreviewVersions.set("seq-gold-dust", "particle-frequency-v2");
 mediaPreviewVersions.set("seq-camera-flash", "badge-coverage-v1");
-mediaPreviewVersions.set("ae-water-overlap", "packed-lens-v1");
+mediaPreviewVersions.set("ae-water-overlap", "packed-lens-v2");
 mediaPreviewVersions.set("ae-calendar-jump", "incoming-glow-v1");
-mediaPreviewVersions.set("ae-comic-tear", "print-grid-v1");
+mediaPreviewVersions.set("ae-comic-tear", "print-grid-v2");
 
 mediaPreviewVersions.set("ae-curtain-grid", "filtered-fxaa-v3");
 for (const id of ["ae-window-drift", "ae-window-stack"]) {
@@ -299,29 +301,61 @@ for (const id of ["ae-curtain-bounce", "ae-depth-shake"]) {
 	mediaPreviewVersions.set(id, "axis-dither-v1");
 }
 
-mediaPreviewVersions.set("ae-bite", "curved-matte-v1");
-mediaPreviewVersions.set("ae-wave-blur", "inflate-mesh-v1");
+mediaPreviewVersions.set("ae-bite", "curved-matte-v2");
+mediaPreviewVersions.set("ae-wave-blur", "inflate-mesh-v2");
 mediaPreviewVersions.set("ae-glitch-collage", "luma-ramp-v1");
 mediaPreviewVersions.set("ae-trending-stickers", "portrait-track-v1");
 
-mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v2");
+mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v3");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v2");
-mediaPreviewVersions.set("ae-pop-card", "card-clock-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v5");
-mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v3");
-mediaPreviewVersions.set("ae-swipe-open", "window-extent-v2");
+mediaPreviewVersions.set("ae-pop-card", "card-clock-v2");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v6");
+mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v4");
+mediaPreviewVersions.set("ae-swipe-open", "window-extent-v3");
 mediaPreviewVersions.set("seq-lightning", "lightning-gate-v1");
-mediaPreviewVersions.set("ae-horizontal-flip", "projected-shutter-v1");
+mediaPreviewVersions.set("ae-horizontal-flip", "projected-shutter-v2");
 mediaPreviewVersions.set("ae-fusion-iris", "aperture-sampling-v2");
 mediaPreviewVersions.set("ae-glitter-points", "aperture-sampling-v2");
 mediaPreviewVersions.set("ae-comic-sheet", "comic-visibility-v1");
 mediaPreviewVersions.set("ae-screen-orbit", "orbit-projection-v1");
-mediaPreviewVersions.set("ae-liquid", "liquid-clock-v1");
-mediaPreviewVersions.set("ae-sliding-film", "sliding-clock-v1");
+mediaPreviewVersions.set("ae-liquid", "liquid-clock-v2");
+mediaPreviewVersions.set("ae-sliding-film", "sliding-clock-v2");
 mediaPreviewVersions.set("ae-ripple-prism", "prism-coverage-v1");
-mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v1");
-mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v1");
+mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v2");
+mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v2");
+
+for (const id of [
+	"ae-airplane-ascent",
+	"ae-balloon-party",
+	"ae-chalk-wipe",
+	"ae-cherry-blossom",
+	"ae-flower-burst",
+	"ae-frame-border",
+	"ae-light-dissolve",
+	"ae-paper-curl",
+	"ae-paper-unfold",
+	"ae-pixel-interference",
+	"ae-pop-flash",
+	"ae-sakura-flutter",
+	"ae-scattered-snow",
+	"ae-tilt-reveal",
+]) {
+	mediaPreviewVersions.set(id, "composition-time-v1");
+}
+for (const id of [
+	"ae-bounce-glow",
+	"ae-cloud-trail",
+	"ae-neon-flash-ii",
+	"ae-page-drop",
+	"ae-ripple-glitch",
+]) {
+	mediaPreviewVersions.set(id, "graph-precision-v1");
+}
+mediaPreviewVersions.set("ae-photo-camera", "shutter-coverage-v1");
+mediaPreviewVersions.set("ae-snapshot-push", "shutter-precision-v1");
+mediaPreviewVersions.set("ae-spring-flowers", "flower-contour-v1");
+mediaPreviewVersions.set("seq-tunnel", "tunnel-sampling-v1");
 
 function fileRevision({ stats }: { stats: import("node:fs").BigIntStats }) {
 	return [stats.dev, stats.ino, stats.size, stats.mtimeNs].map(String);
