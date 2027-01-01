@@ -1,6 +1,7 @@
 #pragma once
 
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "ae-blend.hpp"
@@ -21,6 +22,8 @@ struct WindowPlacement {
   bool localPadding = false, halfOpen = false;
   double horizontalFov = 0;
   bool softKey = false;
+  struct ParentCamera { float x, y, width, height; };
+  std::optional<ParentCamera> parentCamera = std::nullopt;
 
   Real rotation() const { return degrees * (std::numbers::pi_v<Real> / 180); }
 };
@@ -90,7 +93,19 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     panel.view = {float(c * width / h), float(-s * width / h), 0, 0,
                   float(s * height / h), float(c * height / h), 0, 0,
                   0, 0, 1, 0, float((2 * cx - w) / h), float(1 - 2 * cy / h), -float(distance), 1};
-    panel.projection = inversePanelProjection(distance, aspect);
+    float focal = distance;
+    if (pose.parentCamera) {
+      // The engine stores the vertical field of view in degrees before projection.
+      const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+      const float angle = fovy * std::numbers::pi / 360;
+      focal = std::cos(angle) / std::sin(angle);
+      const auto& camera = *pose.parentCamera;
+      panel.view[0] = camera.width * aspect;
+      panel.view[5] = camera.height;
+      panel.view[12] = camera.x;
+      panel.view[13] = camera.y;
+    }
+    panel.projection = inversePanelProjection(focal, aspect);
     panel.overlay = panel.full = 1;
     panel.localPadding = pose.localPadding;
     // Project the pre-masked surface before compositing it over the existing wall.
