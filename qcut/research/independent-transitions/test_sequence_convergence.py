@@ -31,7 +31,8 @@ class ConvergenceTests(MediaFixture):
         for key in ("Dark", "Middle", "Light", "Highlight"):
             (root / f"mp4/offset{key}.mp4").touch()
 
-        def flow(path, packed):
+        def flow(path, packed, *, flow_map):
+            self.assertTrue(flow_map)
             self.assertFalse(packed)
             length = count if path.stem == "offsetHighlight" else 60
             yield from [np.full((500, 500, 4), 128, np.uint8)] * length
@@ -62,8 +63,8 @@ class ConvergenceTests(MediaFixture):
         def render(count):
             return self.render_frames(source, black, preset="seq-unit", n=count)
 
-        def changed_lead(path, packed):
-            frames = flow(path, packed)
+        def changed_lead(path, packed, *, flow_map):
+            frames = flow(path, packed, flow_map=flow_map)
             first = next(frames).copy()
             first[..., 0] = 0
             yield first
