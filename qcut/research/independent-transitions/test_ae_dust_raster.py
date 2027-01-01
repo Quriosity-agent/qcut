@@ -66,7 +66,8 @@ bool matches(const Sampler& image, const Paint& paint, Axis x, Axis y, float opa
       for (double level : paint.at(i, j)) source.push_back(int(level));
   Frame out(source.size());
   const UV middle{(cell.column + .5f) / cell.columns, (cell.row + .5f) / cell.rows};
-  Dust::Sprite{middle, x.middle(), y.middle(), x.size(), y.size(), opacity}.draw(
+  Dust::Sprite{middle, Dust::snap(x.middle() - x.size() / 2), Dust::snap(x.middle() + x.size() / 2),
+               -Dust::snap(-y.middle() + y.size() / 2), -Dust::snap(-y.middle() - y.size() / 2), opacity}.draw(
       image, source, out, cell.columns, cell.rows);
   for (int j = 0; j < h; ++j)
     for (int i = 0; i < w; ++i) {
@@ -187,7 +188,9 @@ void unavailableGpu() {
   gpuReady = false;
   const Dust::Noise fallback;
   Frame expected(fallback.data.size());
-  Turbulence{1, 0, 1, 1, false, 8}.displacement(fallback.plane, expected, Dust::gradient, true);
+  Turbulence field{1, 0, 1, 1, false, 8};
+  field.accumulation = Turbulence::Accumulation::Unit;
+  field.displacement(fallback.plane, expected, Dust::gradient, true);
   assert(attempts == 2 && expected != ready.data && expected == fallback.data);
 }
 
@@ -214,6 +217,12 @@ void tileSeams() {
 }
 
 int main() {
+  assert(Dust::snap(.5f + 1.f / 512) == .5f + 1.f / 256);
+  assert(-Dust::snap(-.5f - 1.f / 512) == .5f);
+  // The angle changes if the Y bias is added after the jitter.
+  const auto gradient = Dust::gradient(-70, -65, 3.11f, 0);
+  assert(std::abs(gradient[0] - 0.780197978f) < 2e-6f);
+  assert(std::abs(gradient[1] + 0.346740693f) < 2e-6f);
   foldedOctaves();
   unavailableGpu();
   tileSeams();
