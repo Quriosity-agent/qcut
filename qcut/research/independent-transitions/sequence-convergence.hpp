@@ -389,7 +389,7 @@ class Convergence {
     composite(image, b, next_, true, t);
     // The backdrop occupies ticks 23–60 of the 89-tick outgoing composition.
     const double tick = p * 89;
-    const float fill = ConvergenceMotion::ramp(tick, 23, 60, {.26528, .31101, .30471, 1});
+    const float fill = ConvergenceMotion::ramp(tick, 23, 60, {.265284189, .311010132, .304712857, 1});
     const auto zoom = ConvergenceMotion::ramp(tick, 23, 60, {1. / 6, 1. / 6, 5. / 6, 5. / 6}, 1, 0);
     const float scale = 1 + zoom * (28.f / 115);
     // The backdrop samples the incoming grain before applying the separate animated zoom.
