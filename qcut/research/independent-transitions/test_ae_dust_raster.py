@@ -163,9 +163,10 @@ bool metalDustField(Output out) {
 }
 
 void foldedOctaves() {
+  const qcut::transitions::ae::RasterGrid raster(Sampler{256, 256});
   constexpr float ratio = 100.f * (1.f / 56);
   for (int octave : {0, 1, 3, 7}) {
-    Turbulence::Axis axis(256, 720, 1, octave, false, 1, 0, true);
+    Turbulence::Axis axis(256, 720, 1, octave, false, 1, 0, &raster);
     for (int i = 0; i < 256; ++i) {
       float p = (i + .5f) / 256 - 10;
       for (int level = 1; level < octave; ++level)
