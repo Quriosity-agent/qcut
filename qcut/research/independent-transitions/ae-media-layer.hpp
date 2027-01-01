@@ -49,10 +49,21 @@ struct MediaLayer {
     return projectedSequence || (crop == "frame" && plainOverlay());
   }
 
-  bool fullFrameImage() const {
-    return crop == "stretch" && !motion && !video && plainOverlay() && variants.empty() &&
-           from == 1 && to == 1 && scale == 1 && shift == 0 && !mirror &&
+  bool unadjustedFrame() const {
+    return variants.empty() && scale == 1 && shift == 0 && !mirror &&
            zoom == std::array<double, 3>{1, 1, 1};
+  }
+
+  bool fullFrameImage() const {
+    return crop == "stretch" && !motion && !video && plainOverlay() &&
+           unadjustedFrame() && from == 1 && to == 1;
+  }
+
+  bool cameraOverlay(double time) const {
+    if (projectedSequence) return true;
+    return frameOverlay() && unadjustedFrame() && motion && !motion->clamp &&
+           motion->x == .5f && motion->y == .5f && motion->offsetX.at(time) == 0 &&
+           motion->saturation.at(time) == 0;
   }
 
   static MediaLayer parse(MediaArchive& archive, int textures) {
