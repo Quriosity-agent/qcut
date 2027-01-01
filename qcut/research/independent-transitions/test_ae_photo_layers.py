@@ -89,6 +89,24 @@ class PhotoLayerTests(MediaFixture):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.frames(dict(id="plane", op="photo-plane", **data))
 
+    def test_inflation_samples_the_inset_grid_even_at_zero_bend(self):
+        y, x = np.indices((144, 256))
+        plate = np.full((144, 256, 4), (0, 0, 128, 255), np.uint8)
+        plate[..., 0], plate[..., 1] = (x % 2) * 255, (y % 2) * 255
+        self.recipe["graph"] = [dict(id="puff", op="inflate", inputs=["B"], amount=0)]
+        self.build()
+        flat = self.render_frames(plate, plate, n=5)[2]
+        np.testing.assert_array_equal(flat[0, 0], (7, 4, 128, 255))
+        np.testing.assert_array_equal(flat[-1, -1], (248, 251, 128, 255))
+        self.recipe["graph"][0]["amount"] = 1
+        self.build(replace=True)
+        curved = self.render_frames(plate, plate, n=5)[2]
+        self.assertTrue(np.all(curved[..., 3] == 255))
+        np.testing.assert_allclose(curved[0, 0], (43, 146, 128, 255), atol=2)
+        for sample in (plate[:1, :1], plate[:3, :5]):
+            pixels = self.render_frames(sample, sample, n=5)
+            self.assertTrue(np.all(pixels[:, :, :, 3] == 255))
+
     def test_inflation_and_color_dodge(self):
         cut = dict(id="cut", op="window", pose=dict(width=.25))
         puff = dict(id="puff", op="inflate", inputs=["cut"], amount=1)
