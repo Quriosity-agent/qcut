@@ -21,7 +21,7 @@ struct WindowPlacement {
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
   bool localPadding = false, halfOpen = false;
   double horizontalFov = 0;
-  bool softKey = false, videoPlate = false;
+  bool softKey = false, videoPlate = false, printSurface = false;
   struct ParentCamera { float x, y, width, height; };
   std::optional<ParentCamera> parentCamera = std::nullopt;
 
@@ -137,7 +137,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     } else {
       panel.overlay = panel.full = 1;
       std::vector<std::uint8_t> card(src.size());
-      if (renderer.renderScreens(size, src, src, card, {&panel, 1})) {
+      if (renderer.renderScreens(size, src, src, card, {&panel, 1}, pose.printSurface)) {
         parallelPass(size, dst, [&](float, float, std::size_t index) {
           return normal(readColor(dst, index), readColor(card, index), pose.opacity);
         });
