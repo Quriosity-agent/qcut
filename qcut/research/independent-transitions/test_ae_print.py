@@ -28,6 +28,20 @@ class PrintTests(MediaFixture):
         self.assertTrue((first[:, :, 3] == 255).all())
         np.testing.assert_array_equal(first, second)
 
+    def test_paper_hash_matches_full_frame_grain(self):
+        self.recipe["graph"] = [dict(id="grain", op="print-grain", inputs=["A"], amount=.25)]
+        self.build()
+        # Edge samples from the direct Metal paper pass on a constant plate.
+        for width, height, expected in [
+            (256, 144, [[73, 94, 5], [6, 99, 164], [0, 148, 163]]),
+            (180, 320, [[92, 86, 154], [99, 99, 172], [57, 105, 170]]),
+            (57, 31, [[83, 69, 62], [94, 143, 95], [62, 124, 71]]),
+        ]:
+            with self.subTest(width=width, height=height):
+                source = np.full((height, width, 4), (80, 110, 140, 255), np.uint8)
+                result = self.render_frames(source, source, n=3)[1]
+                np.testing.assert_array_equal(result[[0, height // 2, -1], -1, :3], expected)
+
     def test_halftone_rounds_the_reduced_grid_before_screening(self):
         strip = np.full((2, 8, 4), 255, np.uint8)
         strip[..., :3] = np.array([0, 128, 0, 40, 189, 0, 133, 0])[:, None]
