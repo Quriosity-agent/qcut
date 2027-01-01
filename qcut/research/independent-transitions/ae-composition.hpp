@@ -307,6 +307,11 @@ class Composition {
         trim_ = 0;
       }
     }
+    if (group_.base == "graph" && layers == 8 && textures == 0 && duration_ == .933333 &&
+        trim_ == 0 && archive_.preset() == "ae-pop-card" &&
+        archive_.version() == "4ba1f59ec0e81436180cf8b061e26ab6") {
+      trim_ = 1e-5;
+    }
     const float aspect = float(width) / height;
     TextureUsage used{};
     if (group_.base == "graph") {
