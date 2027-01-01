@@ -23,14 +23,36 @@ class LayerStack {
   std::span<const Layer> visible() const { return {layers_.data(), count_}; }
 };
 
+inline float plateCoordinate(float coordinate, float extent) {
+  return std::nearbyint(coordinate * extent * 256) / 256;
+}
+
+inline Color quantizePlate(Color pixel) {
+  // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
+  for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
+  return pixel;
+}
+
+// The packed decoder folded a grayscale matte and premultiplied color into
+// RGBA. The two inner columns are still neighbors in the source texture.
+inline Color samplePackedEdge(const Sampler& size, Pixels data, UV uv) {
+  const float x = plateCoordinate(uv.u, size.width);
+  const float y = plateCoordinate(uv.v, size.height);
+  auto pixel = size.sampleXY(data, x, y);
+  if (x < .5f) {
+    const float matte = size.sampleXY(data, size.width - .5f, y)[3];
+    for (int c = 0; c < 3; ++c) pixel[c] = std::lerp(pixel[c], matte, .5f - x);
+  } else if (x > size.width - .5f) {
+    const float red = size.sampleXY(data, .5f, y)[0];
+    pixel[3] = std::lerp(pixel[3], red, x - (size.width - .5f));
+  }
+  return quantizePlate(pixel);
+}
+
 inline Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
-  // Keep snapped texel coordinates exact across non-power-of-two dimensions.
-  const auto align = [](float coord, float extent) {
-    return std::nearbyint(coord * extent * 256) / 256;
-  };
   if (split) uv.u *= .5f;
-  const float y = align(uv.v, size.height);
-  auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
+  const float y = plateCoordinate(uv.v, size.height);
+  auto pixel = size.sampleXY(data, plateCoordinate(uv.u, size.width), y);
   if (split) {
     // Split plates store straight RGB on the right. Both fetches are quantized by the
     // texture unit before multiplying; the product then follows RGBA8 store rounding.
@@ -40,10 +62,7 @@ inline Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = f
     rgb[3] = pixel[0];
     pixel = rgb;
   }
-  // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
-  // Premultiplied RGB is already integral here, so this leaves it unchanged.
-  for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
-  return pixel;
+  return quantizePlate(pixel);
 }
 
 // Endpoint frames bypass input premultiplication and the composition clock.
