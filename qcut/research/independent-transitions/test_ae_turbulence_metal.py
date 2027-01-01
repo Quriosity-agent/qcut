@@ -13,12 +13,34 @@ PROBE = r"""
 using namespace qcut::transitions;
 using Field = ae::Turbulence;
 
+void test_warp() {
+  const Sampler image(65, 37), plane(16, 9);
+  Field field{1, 0, 3.5f, .25f, true};
+  std::vector<uint8_t> src(image.width * image.height * 4), result(src.size());
+  std::vector<uint8_t> flow(plane.width * plane.height * 4);
+  for (std::size_t i = 0; i < flow.size(); i += 4) flow[i] = 255;
+  for (std::size_t i = 0; i < src.size(); ++i) src[i] = (13 * i + 7) % 251;
+  assert(!field.metalWarp(image, src, result, plane, flow, 2));
+  for (auto origin : {Field::WarpOrigin::Top, Field::WarpOrigin::Bottom}) {
+    field.origin = origin;
+    assert(!field.metalWarp(image, src, Output(result).subspan(1), plane, flow, 2));
+    assert(field.metalWarp(image, src, result, plane, flow, 2));
+    // A field of (1, 0) reads one pixel right and down, reflecting at both borders.
+    for (std::size_t y = 0; y < image.height; ++y)
+      for (std::size_t x = 0; x < image.width; ++x) {
+        const auto j = std::min(y + 1, image.height - 1) * image.width + std::min(x + 1, image.width - 1);
+        assert(readColor(src, j * 4) == readColor(result, (y * image.width + x) * 4));
+      }
+  }
+}
+
 int main() {
   if (@available(macOS 10.15, *)) {
     if (![MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1]) return 77;
   } else {
     return 77;
   }
+  test_warp();
   const Sampler plane(480, 270);
   const ae::RasterGrid grid(plane);
   Field field{1, 1.1450804471969604f, 3.5f, .25f, true, 10, false, 0, Field::Accumulation::Unit};
