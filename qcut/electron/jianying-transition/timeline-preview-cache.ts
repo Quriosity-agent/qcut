@@ -1,4 +1,5 @@
 import { bindTimelineCamera } from "../native-pipeline/transitions/camera-layout.js";
+import { referenceRevision } from "./reference-bridge.js";
 import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -253,6 +254,7 @@ async function buildCacheKey({
 				presetId: request.presetId,
 				packageHash: request.packageHash,
 				camera: bound?.id,
+				reference: referenceRevision(request),
 				independentPreset: mediaPreviewKey({ id: preset?.id }),
 				duration: request.duration,
 				fps: request.fps,
