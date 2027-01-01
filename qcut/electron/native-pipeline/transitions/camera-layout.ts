@@ -53,10 +53,12 @@ export function readCameraLayout({
 	presetId,
 	packageHash,
 	cameraLayout,
+	frames,
 }: {
 	presetId: string;
 	packageHash?: string;
 	cameraLayout: TransitionCameraLayout;
+	frames?: number;
 }): TransitionCameraLayout {
 	const preset = INDEPENDENT_TRANSITIONS.find(
 		(item) => item.nativeId === presetId
@@ -86,7 +88,12 @@ export function readCameraLayout({
 	if (layoutSeed !== undefined) result.layoutSeed = layoutSeed;
 	if (layoutDraws !== undefined) {
 		validateLayoutDraws({ draws: layoutDraws });
-		requireCameraDrawCount({ id: preset.id, draws: layoutDraws });
+		requireCameraDrawCount({
+			id: preset.id,
+			draws: layoutDraws,
+			tweenClock: result.tweenClock,
+			frames,
+		});
 		result.layoutDraws = [...layoutDraws];
 	}
 	return result;
