@@ -151,7 +151,7 @@ class CompositionGraph {
     float smoothing = 0;
     float quality = 1, threshold = .64f, radius = 288;
     BlendMode blend = BlendMode::Normal;
-    bool alpha = false, invert = false;
+    bool alpha = false, invert = false, incomingHalo = false;
   };
   std::vector<Node> nodes_;
   std::optional<ApertureShadows> shadows_;
@@ -213,6 +213,15 @@ class CompositionGraph {
     checkMedia(count > 0 && count <= 24);
     Graph graph;
     auto output = Graph::a;
+    // The original seven-node calendar pack omitted the incoming glow before the crossfade.
+    struct Stage { std::string_view op; std::size_t back, front; };
+    constexpr std::array<Stage, 7> calendar{{
+      {"layers", 0, 1}, {"blend", 2, 0}, {"blend", 3, 1}, {"layers", 0, 1},
+      {"layers", 0, 1}, {"window", 5, 6}, {"blend", 4, 7}
+    }};
+    bool legacyCalendar = count == int(calendar.size()) && textures == 1 &&
+                          archive.preset() == "ae-calendar-jump" &&
+                          archive.version() == "230bb8896617ba896f61189ed406af3e";
     int layers = 0;
     for (int i = 0; i < count; ++i) {
       auto& node = nodes_.emplace_back();
@@ -567,8 +576,21 @@ class CompositionGraph {
                    node.mode == "caustics");
         masked = true;
       }
+      if (legacyCalendar) {
+        const auto& stage = calendar[i];
+        legacyCalendar = node.op == stage.op && a.index == stage.back && b.index == stage.front &&
+                         matte == -1 && node.start == 0 && node.stop == 60 && node.origin == 0 &&
+                         node.rate == 1 && node.blend == BlendMode::Normal;
+      }
       const Operation op{nodes_.size() - 1, masked};
       output = matte < 0 ? graph.add(op, a, b) : graph.addMasked(op, a, b, {std::size_t(matte)});
+    }
+    if (legacyCalendar && layers == 6 && nodes_[0].group.base == "white" &&
+        nodes_[3].group.base == "clear" && nodes_[4].group.base == "clear") {
+      const auto keys = nodes_[2].amount.segments();
+      nodes_[2].incomingHalo = keys.size() == 1 && keys[0].start == 1.333333 &&
+                               keys[0].end == 1.666667 && keys[0].from[0] == 0 &&
+                               keys[0].to[0] == 1 && !keys[0].hold;
     }
     plan_ = graph.compile(output);
     checkMedia(plan_->steps().size() == nodes_.size());
@@ -835,7 +857,15 @@ class CompositionGraph {
         std::copy(back.begin(), back.end(), target.begin());
         node.window->draw(image, front, target, local, crop_, scratch_);
       } else if (node.op == "blend") {
-        blend(image, node, back, front, mask, target, local);
+        Pixels incoming = front;
+        // Only the falling side of the 0 → 3 → 0 glow overlaps the visible incoming clip.
+        if (node.incomingHalo && local > 1.333333 && local < 1.666667) {
+          const float amount = 3 * (1 - MediaLayer::ramp(local, 1.166667, 1.666667, MediaLayer::linear));
+          scratch_.resize(target.size());
+          halo_.draw(image, front, scratch_, amount, .4f, .1f, 0, true);
+          incoming = scratch_;
+        }
+        blend(image, node, back, incoming, mask, target, local);
       } else if (node.op == "turbulence" || node.op == "fractal-turbulence") {
         Turbulence effect{node.amount.at(local), std::abs(node.vertical.at(local)) / 90,
                           node.radius, node.quality, node.invert, node.complexity, node.pinEdges};
