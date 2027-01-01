@@ -622,6 +622,12 @@ class CompositionGraph {
                                keys[0].end == 1.666667 && keys[0].from[0] == 0 &&
                                keys[0].to[0] == 1 && !keys[0].hold;
     }
+    if (nodes_.back().op == "print-grain" &&
+        std::any_of(nodes_.begin(), nodes_.end(), [](const Node& n) { return n.op == "print-dots"; })) {
+      for (auto& node : nodes_) {
+        if (node.window) node.window->printSurface = true;
+      }
+    }
     plan_ = graph.compile(output);
     checkMedia(plan_->steps().size() == nodes_.size());
     // Validate all original dependencies before pruning redundant plate draws.
