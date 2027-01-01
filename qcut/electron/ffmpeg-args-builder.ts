@@ -631,10 +631,6 @@ function buildCompositeEncodeArgs(
 		throw new Error("Composite mode requires a video input or image sources.");
 	}
 
-	if (duration > 0) {
-		args.push("-t", String(duration));
-	}
-
 	const validImages: ImageSource[] = [];
 	for (const imageSource of imageSources) {
 		if (!fs.existsSync(imageSource.path)) {
@@ -748,6 +744,11 @@ function buildCompositeEncodeArgs(
 			throw new Error(`Audio file not found: ${audioFile.path}`);
 		}
 		args.push("-i", audioFile.path);
+	}
+
+	// Before the last -i, FFmpeg applies -t to the next input instead of the output.
+	if (duration > 0) {
+		args.push("-t", String(duration));
 	}
 
 	const filterSteps: string[] = [];
