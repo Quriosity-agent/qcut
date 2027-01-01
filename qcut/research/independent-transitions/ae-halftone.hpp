@@ -7,7 +7,9 @@ namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_WINDOW
 bool projectedDotRadius(const Sampler&, float frequency, float angle, bool invert,
-                           std::span<float>);
+                        std::span<float>);
+bool projectedDots(const Sampler&, Pixels, Output, const Sampler& reduced,
+                   float frequency, float angle, float softness, bool inverse);
 #endif
 
 inline Sampler dotReduction(const Sampler& image, float quality) {
@@ -57,6 +59,11 @@ inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<
                       float frequency, float degrees, float softness, bool inverse, float quality,
                       bool centerRounding = false) {
   const auto reduced = dotReduction(image, quality);
+#ifdef QCUT_METAL_AE_WINDOW
+  // The projected grid adds one tile before scaling, equivalent only at integral frequencies.
+  if (!centerRounding && frequency == std::floor(frequency) &&
+      projectedDots(image, src, out, reduced, frequency, degrees, softness, inverse)) return;
+#endif
   reduceForDots(image, src, reduced, work, centerRounding);
   const DotScreen dots(frequency, degrees);
   parallelPass(image, out, [&](float x, float y, size_t) {
