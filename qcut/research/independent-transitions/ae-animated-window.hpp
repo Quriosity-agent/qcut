@@ -258,6 +258,7 @@ struct AnimatedWindow {
                            float(pose.width), float(pose.height)};
       pose.horizontalFov = 39.6;
       pose.expanded = true;
+      pose.printSurface = true;
     }
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
