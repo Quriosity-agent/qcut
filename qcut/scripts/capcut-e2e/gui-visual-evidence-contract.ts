@@ -1,3 +1,4 @@
+import type { ToolVersionReport } from "./runtime.js";
 import type {
 	VisualCaptureEvidence,
 	VisualFileEvidence,
@@ -111,11 +112,8 @@ export interface CapCutGuiVisualExtractionFrame {
 	zeroBasedFrameIndex: number;
 }
 
-export interface CapCutGuiVisualToolReport {
-	banner: string;
+export interface CapCutGuiVisualToolReport extends ToolVersionReport {
 	binary: VisualFileEvidence;
-	path: string;
-	version: "8.1.2";
 }
 
 export interface CapCutGuiVisualExportProbe {
