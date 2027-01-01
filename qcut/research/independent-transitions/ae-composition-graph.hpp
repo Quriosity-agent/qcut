@@ -869,8 +869,8 @@ class CompositionGraph {
           // A single direction samples the reduced plate directly into the output camera.
           if (node.op == "directional-blur" && node.strength == 1 &&
               node.quality == .5f && node.dither == 0) {
-            streakSource(image, back, blur.size, crop_);
-            streakFilter(image, blur.size, crop_, image, target, amount, node.verticalAxis);
+            directionalStreak(image, back, target, node.amount.value(local), node.verticalAxis,
+                              blur.size, crop_);
           } else {
             scratch_.resize(crop_.size());
             blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
