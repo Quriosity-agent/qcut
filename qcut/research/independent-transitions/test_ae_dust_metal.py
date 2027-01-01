@@ -1,4 +1,4 @@
-"""Verify the packed displacement field before particle interpolation."""
+"""Check the packed displacement field and the instanced dust rasterizer."""
 
 import os
 from pathlib import Path
@@ -19,6 +19,40 @@ using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
 using Frame = std::vector<std::uint8_t>;
 
+void checkSprites(const Sampler& image, Pixels field) {
+  const auto size = image.width * image.height * 4;
+  Frame source(size, 255), mask(size, 128), draw(size), routed(size);
+  for (std::size_t y = 0; y < image.height; ++y) {
+    for (std::size_t x = 0; x < image.width; ++x) {
+      auto i = 4 * (x + y * image.width);
+      source[i] = x;
+      source[i + 1] = y;
+      source[i + 2] = 13;
+    }
+  }
+  const int columns = 270 * image.width / std::min(image.width, image.height);
+  const int rows = 270 * image.height / std::min(image.width, image.height);
+  auto drawAt = [&](float t) {
+    assert(metalDustSprites(image, source, mask, field, draw, t, columns, rows));
+    Dust::draw(image, source, mask, routed, t);
+    assert(routed == draw);
+  };
+  drawAt(0);
+  assert(draw == source);
+  drawAt(.5f);
+  assert(draw != source && draw != Frame(size));
+  const Frame middle = draw;
+  drawAt(1);
+  assert(draw == Frame(size));
+  drawAt(.5f);
+  assert(draw == middle);
+  std::fill(source.begin(), source.end(), 0);
+  drawAt(.5f);
+  assert(draw == Frame(size));
+  assert(!metalDustSprites(image, source, mask, field.first(4), draw, .5f, columns, rows));
+  assert(!metalDustSprites(image, source, mask, field, draw, .5f, columns, 0));
+}
+
 int main() {
   if (!supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
   constexpr int side = Dust::Noise::side;
@@ -29,6 +63,8 @@ int main() {
   assert(metalDustField(direct));
   const Dust::Noise routed;
   assert(routed.data == direct);
+  checkSprites(Sampler(128, 72), direct);
+  checkSprites(Sampler(72, 128), direct);
 
   // Packed (n, 255) and (n + 1, 0) decode to the same displacement
   // at a texel center, yet give different filtered values along a moving edge.
