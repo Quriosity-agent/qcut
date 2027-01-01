@@ -65,11 +65,22 @@ float2 cardUV(constant CameraPlane& plane, float3 ray) {
          float2(5.5f, -4.5f) * high.x + 5.5f * high.y;
 }
 
+float3 cameraRay(float2 uv, constant Projection& proj) {
+  const float4 local = proj.inverse * float4(uv * 2 - 1, 0, 1);
+  return fast::normalize(local.xyz / local.w);
+}
+
+fragment float projectedRed(Varying pixel [[stage_in]], texture2d<float> plate [[texture(0)]],
+                            constant Projection& proj [[buffer(0)]]) {
+  float2 uv = cardUV(proj.frames[0], cameraRay(pixel.uv, proj));
+  if (any(uv < 0) || any(uv > 1)) return 0;
+  return plate.sample(linear, float2(uv.x, 1 - uv.y)).r;
+}
+
 fragment float4 shutterFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                              texture2d<float, access::read> base [[texture(1)]],
                              constant Projection& proj [[buffer(0)]]) {
-  const float4 local = proj.inverse * float4(pixel.uv * 2 - 1, 0, 1);
-  const float3 ray = fast::normalize(local.xyz / local.w);
+  const float3 ray = cameraRay(pixel.uv, proj);
   float2 path[6];
   for (uint i = 0; i < 6; ++i)
     path[i] = proj.twoSided ? cardUV(proj.frames[i], ray) : shutterUV(proj.frames[i], ray);
