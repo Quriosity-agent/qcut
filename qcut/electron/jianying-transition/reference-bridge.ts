@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { jianyingModelDirectory } from "../jianying-effect/model-directory.js";
 import { MEDIA_CATALOG } from "../native-pipeline/transitions/independent-catalog.js";
+import { runtimeRootCandidates } from "./runtime-discovery.js";
 import {
 	bridgeAdvertises,
 	JIANYING_TRANSITION_FINISH_CAPABILITY,
@@ -11,17 +13,19 @@ import {
 const camera = MEDIA_CATALOG.find(({ id }) => id === "seq-camera-flash");
 const thermal = MEDIA_CATALOG.find(({ id }) => id === "seq-thermal");
 
-export function referenceRevision({
-	presetId,
-	packageHash,
-	platform = process.platform,
-	arch = process.arch,
-}: {
+interface ReferenceIdentity {
 	presetId: string;
 	packageHash?: string;
 	platform?: NodeJS.Platform;
 	arch?: string;
-}) {
+}
+
+function referenceMode({
+	presetId,
+	packageHash,
+	platform = process.platform,
+	arch = process.arch,
+}: ReferenceIdentity) {
 	if (process.env.QCUT_JIANYING_TRANSITION_RAW === "1") return;
 	if (
 		camera &&
@@ -41,8 +45,13 @@ export function referenceRevision({
 	}
 }
 
-function cameraModels({ runtimeRoot }: { runtimeRoot?: string }) {
-	const configured = jianyingModelDirectory();
+function cameraModels({
+	runtimeRoot,
+	configured = jianyingModelDirectory(),
+}: {
+	runtimeRoot?: string;
+	configured?: string | null;
+}) {
 	if (process.env.QCUT_JIANYING_EFFECT_MODEL_ROOT || !runtimeRoot) {
 		return configured;
 	}
@@ -56,6 +65,31 @@ function cameraModels({ runtimeRoot }: { runtimeRoot?: string }) {
 			}
 		});
 	return roots.length ? roots.join(path.delimiter) : configured;
+}
+
+// Preview keys must track installations without launching a native probe on cache hits.
+export function referenceRevision(identity: ReferenceIdentity) {
+	const mode = referenceMode(identity);
+	if (mode !== "transition-models") return mode;
+	const configured = jianyingModelDirectory();
+	const lookup = process.env.QCUT_JIANYING_EFFECT_MODEL_ROOT
+		? [configured]
+		: runtimeRootCandidates().map((runtimeRoot) =>
+				cameraModels({ runtimeRoot, configured })
+			);
+	const directories = new Set(
+		lookup.flatMap((roots) => roots?.split(path.delimiter) ?? [])
+	);
+	const revision = createHash("sha256").update(JSON.stringify(lookup));
+	for (const dir of directories) {
+		try {
+			const { dev, ino, mtimeMs } = statSync(dir);
+			revision.update(JSON.stringify([dev, ino, mtimeMs]));
+		} catch {
+			revision.update("missing");
+		}
+	}
+	return `${mode}:${revision.digest("hex")}`;
 }
 
 interface ReferenceRequest {
@@ -74,7 +108,7 @@ export function transitionBridgeEnvironment({
 		JY_TRANSITION_TEXTURE_MODE: _textures,
 		...env
 	} = process.env;
-	const revision = referenceRevision({
+	const revision = referenceMode({
 		presetId: transition.id,
 		packageHash: transition.metadataMd5,
 	});
