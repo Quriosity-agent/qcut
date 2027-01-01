@@ -2,6 +2,7 @@
 
 #include "transition-probe.h"
 
+#include "filter-host-support.h"
 #include "graphics-probe.h"
 #include "probe-utils.h"
 
@@ -201,11 +202,11 @@ class SwingManagerHandle {
  public:
   SwingManagerHandle(CreateSwingManagerApiMethod create,
                      DestroySwingManagerApiMethod destroy, int width, int height,
-                     void* graphicsDevice)
+                     void* graphicsDevice, ResourceFinderMethod finder)
       : destroy_(destroy) {
     const int result =
         create(&manager_, static_cast<unsigned int>(width),
-               static_cast<unsigned int>(height), nullptr, false, graphicsDevice);
+               static_cast<unsigned int>(height), finder, false, graphicsDevice);
     std::cout << "[host] swing_manager_create_with_gpdevice result = " << result
               << '\n';
     if (result != 0) {
@@ -483,11 +484,12 @@ class SwingRenderSession {
  public:
   SwingRenderSession(const TransitionSymbols& symbols,
                      const fs::path& packagePath,
-                     const GraphicsFrameResources& resources)
+                     const GraphicsFrameResources& resources,
+                     ResourceFinderMethod finder)
       : symbols_(symbols), graphicsDevice_(resources.graphicsDevice) {
     manager_ = std::make_unique<SwingManagerHandle>(
         symbols.createSwingManager, symbols.destroySwingManager,
-        resources.width, resources.height, resources.graphicsDevice);
+        resources.width, resources.height, resources.graphicsDevice, finder);
     if (manager_->get() == nullptr) {
       return;
     }
@@ -669,6 +671,7 @@ struct HostRenderContext {
   const TransitionSymbols& symbols;
   const fs::path& packagePath;
   double progress;
+  ResourceFinderMethod finder = nullptr;
   std::unique_ptr<SwingRenderSession> session;
 };
 
@@ -682,7 +685,7 @@ struct HostRenderContext {
       *static_cast<HostRenderContext*>(resources.callbackContext);
   if (context.session == nullptr) {
     context.session = std::make_unique<SwingRenderSession>(
-        context.symbols, context.packagePath, resources);
+        context.symbols, context.packagePath, resources, context.finder);
   }
   return context.session->render(resources, context.progress);
 }
@@ -757,6 +760,25 @@ void validateProgress(double progress) {
 }  // namespace
 
 struct TransitionPixelSession::Impl {
+  // Swing resolves models while creating the manager and can query them until
+  // teardown. Register before loading the core, then destroy the session first.
+  struct AlgorithmResources {
+    std::optional<ModelCatalog> catalog;
+    std::optional<CatalogRegistration> registration;
+    std::optional<OpenGlContext> gl;
+
+    explicit AlgorithmResources(const fs::path& runtimeRoot) {
+      const char* roots = std::getenv("JY_MODEL_DIRECTORY");
+      if (!roots || !*roots) return;
+      constexpr bool preferExactFilename = true;
+      catalog.emplace(fs::path(roots), preferExactFilename);
+      registration.emplace(*catalog);
+      gl.emplace(runtimeRoot);
+      gl->makeCurrent();
+    }
+  };
+
+  AlgorithmResources algorithm;
   TransitionSymbols symbols;
   fs::path packagePath;
   GraphicsProbeSession graphics;
@@ -764,13 +786,15 @@ struct TransitionPixelSession::Impl {
 
   Impl(const fs::path& runtimeRoot, const fs::path& transitionPackagePath,
        int width, int height)
-      : symbols(loadTransitionCore(runtimeRoot)),
+      : algorithm(runtimeRoot),
+        symbols(loadTransitionCore(runtimeRoot)),
         packagePath(transitionPackagePath),
         graphics(runtimeRoot, width, height),
         context{
             .symbols = symbols,
             .packagePath = packagePath,
             .progress = 0.0,
+            .finder = algorithm.catalog ? &findModelResource : nullptr,
         } {
     enableTransitionII(symbols);
   }
