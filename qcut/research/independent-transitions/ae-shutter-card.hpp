@@ -2,6 +2,7 @@
 
 #include "ae-blur.hpp"
 #include "ae-card-projection.hpp"
+#include "ae-shutter-projection.hpp"
 #include "ae-spatial-path.hpp"
 
 namespace qcut::transitions::ae {
@@ -9,7 +10,7 @@ namespace qcut::transitions::ae {
 class ShutterCard {
   struct Plane {
     CardProjection projection;
-    float cx, cy, sx, sy;
+    float cx, cy, sx, sy, scale;
 
     UV at(float x, float y) const {
       float a, b;
@@ -60,7 +61,7 @@ class ShutterCard {
       const float cy = .5 - p1[1] - t * (p1[1] - p0[1]);
       return Plane{CardProjection(std::cos(a), std::sin(a), extrapolate(yaw_) * radians,
                                   extrapolate(pitch_) * radians, focal),
-                   w * cx, h * cy, 1 / (s * w), 1 / (s * h)};
+                   w * cx, h * cy, 1 / (s * w), 1 / (s * h), s};
     };
     return {pose(0), pose(1), pose(2), pose(3), pose(4), pose(5)};
   }
@@ -87,6 +88,26 @@ class ShutterCard {
     const int count = std::abs(gain) < .001f ? 1 : samples_;
     src = rounded(image, src, crop, image.width * radius_.at(time));
     scratch.resize(low.width * low.height * 4);
+    const auto expand = [&] {
+      parallelPass(image, dst, [&](float x, float y, std::size_t) {
+        return samplePlate(low, scratch, {x / image.width, y / image.height});
+      });
+    };
+#ifdef QCUT_METAL_AE_MOTION
+    ShutterProjection shutter;
+    shutter.taps = count;
+    shutter.dither = dither_;
+    shutter.twoSided = 1;
+    const float distance = shutter.setLens(low, low, fov_);
+    const float aspect = float(low.width) / low.height;
+    for (std::size_t i = 0; i < planes.size(); ++i) {
+      const auto& pose = planes[i];
+      auto& frame = shutter.frames[i];
+      pose.projection.cameraAxes(pose.scale * aspect, pose.scale, frame.right, frame.up);
+      frame.center = {2 * pose.cx / low.height, -2 * pose.cy / low.height, -distance, 1};
+    }
+    if (shutter.metal(image, src, low, scratch)) return expand();
+#endif
     parallelPass(low, scratch, [&](float x, float y, std::size_t) {
       const float u = x / low.width, v = y / low.height;
       const float dx = x - .5f * low.width, dy = y - .5f * low.height;
@@ -108,9 +129,7 @@ class ShutterCard {
       for (auto& val : sum) val /= count;
       return sum;
     });
-    parallelPass(image, dst, [&](float x, float y, std::size_t) {
-      return texture(low, scratch, {x / image.width, y / image.height});
-    });
+    expand();
   }
 };
 
