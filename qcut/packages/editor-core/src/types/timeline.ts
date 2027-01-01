@@ -267,6 +267,12 @@ export type ClipTransitionMaskShape =
 	| "curtain"
 	| "diagonal";
 
+export interface TransitionCameraLayout {
+	layoutSeed?: number;
+	layoutDraws?: readonly number[];
+	tweenClock?: string;
+}
+
 /** A visual transition joining two touching media elements on one track. */
 export interface ClipTransition {
 	id: string;
@@ -277,6 +283,7 @@ export interface ClipTransition {
 	engine?: ClipTransitionEngine;
 	/** Public package identity only; local package paths never enter project data. */
 	packageHash?: string;
+	cameraLayout?: TransitionCameraLayout;
 	type: ClipTransitionType;
 	duration: number;
 	direction?: ClipTransitionDirection;
