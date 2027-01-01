@@ -85,16 +85,30 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     src = scratch;
   }
 #ifdef QCUT_METAL_AE_WINDOW
-  if (pose.horizontalFov > 0 && !projected && (!pose.mirror || pose.parentCamera)) {
+  const bool tilted = projected && pose.halfOpen && !pose.mirror &&
+                      pose.anchorX == .5f && pose.anchorY == .5f;
+  if (tilted || (pose.horizontalFov > 0 && !projected && (!pose.mirror || pose.parentCamera))) {
     const float aspect = w / h;
-    const double distance = (double(size.width) / size.height) /
-                            std::tan(pose.horizontalFov * std::numbers::pi / 360);
+    // Tilted cards use a 50 mm lens on a 36 mm gate.
+    const double halfGate = tilted ? .36 : std::tan(pose.horizontalFov * std::numbers::pi / 360);
+    const double distance = (double(size.width) / size.height) / halfGate;
     ScreenPanel panel;
     panel.view = {float(c * width / h), float(-s * width / h), 0, 0,
                   float(s * height / h), float(c * height / h), 0, 0,
                   0, 0, 1, 0, float((2 * cx - w) / h), float(1 - 2 * cy / h), -float(distance), 1};
     float focal = distance;
-    if (pose.parentCamera || pose.videoPlate) {
+    if (tilted) {
+      const auto axes = panel::Rotation3D::euler(pose.pitch, -pose.yaw, -pose.degrees);
+      const float x = pose.width, y = pose.height;
+      panel.view[0] = axes.x.x * x * aspect;
+      panel.view[1] = axes.x.y * x * aspect;
+      panel.view[2] = axes.x.z * x * aspect;
+      panel.view[4] = axes.y.x * y;
+      panel.view[5] = axes.y.y * y;
+      panel.view[6] = axes.y.z * y;
+      const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+      focal = 1 / std::tan(fovy / 360 * std::numbers::pi_v<float>);
+    } else if (pose.parentCamera || pose.videoPlate) {
       // The engine stores the vertical field of view in degrees before projection.
       const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
       const float angle = fovy * std::numbers::pi / 360;
@@ -113,10 +127,10 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       panel.view[13] = camera.y;
     }
     panel.projection = inversePanelProjection(focal, aspect);
-    panel.localPadding = pose.localPadding;
+    panel.localPadding = tilted || pose.localPadding;
     panel.mirror = pose.mirror;
     PanelRenderer renderer;
-    if (pose.videoPlate) {
+    if (tilted || pose.videoPlate) {
       // Project and blend before RGBA8 quantization can erase fractional coverage.
       panel.opacity = pose.opacity;
       if (renderer.renderOver(size, src, dst, panel)) return;
