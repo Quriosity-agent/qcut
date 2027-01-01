@@ -82,6 +82,7 @@ inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
 }
 
 struct AnimatedWindow {
+  static constexpr double kPanelFov = 39.6;
   AnimatedValue cx, cy, width, height, degrees, radius, feather, opacity;
   AnimatedValue left, top, right, bottom;
   std::optional<Track<2>> path, center;
@@ -94,6 +95,8 @@ struct AnimatedWindow {
   bool printSurface = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false, portraitCard = false;
+
+  double designUnits() const { return anchoredStrip ? 1280 : 1080; }
 
   // An upright card on a path below a scaled parent. Callers still check for its mask.
   bool uprightScaledCard() const {
@@ -128,7 +131,7 @@ struct AnimatedWindow {
     // This legacy graph folded a moving parent anchor into the child offsets.
     anchoredStrip = archive.preset() == "ae-carousel-click" &&
                     archive.version() == "a1e04b9df980c4ab6e328845640f01b5";
-    if (flags & 8) path = readSpatialPath(archive, anchoredStrip ? 1280 : 1080);
+    if (flags & 8) path = readSpatialPath(archive, designUnits());
     localPadding = (flags & 128) != 0;
     halfOpen = (flags & 512) != 0;
     inner = (flags & 1) != 0;
@@ -169,7 +172,7 @@ struct AnimatedWindow {
       return false;
     };
     if ((!inner || anchoredStrip) && uprightScaledCard() && (masks(radius) || masks(feather)))
-      center = straightWindowCenter(cx, cy, anchoredStrip ? 1280 : 1080);
+      center = straightWindowCenter(cx, cy, designUnits());
   }
 
   std::optional<Point<2>> portraitPosition(double t) const {
@@ -223,13 +226,13 @@ struct AnimatedWindow {
                                alpha, inner, mirror};
     pose.localPadding = localPadding || portraitCard || inflatedPlate;
     pose.videoPlate = videoPlate && !backing;
-    if (inflatedPlate || pose.videoPlate || (portraitCard && angle != 0)) pose.horizontalFov = 39.6;
+    if (inflatedPlate || pose.videoPlate || (portraitCard && angle != 0)) pose.horizontalFov = kPanelFov;
     pose.halfOpen = halfOpen;
     pose.softKey = softKey && !backing;
     if (path) {
       const auto position = path->at(t).value();
       // Parent translation and the child path share one rasterization.
-      const double units = anchoredStrip ? 1280 : 1080;
+      const double units = designUnits();
       pose.cx += position[0] / units - .5;
       pose.cy += position[1] / units - .5;
       if (anchoredStrip && uprightScaledCard()) {
@@ -244,7 +247,7 @@ struct AnimatedWindow {
           const float parentOffset = b * scale;
           return childOffset + parentOffset;
         };
-        pose.horizontalFov = 39.6;
+        pose.horizontalFov = kPanelFov;
         pose.bottomUp = true;
         // The card at the strip origin uses the initial input surface. The remaining
         // cards are sampled from bottom-origin render targets.
@@ -263,7 +266,7 @@ struct AnimatedWindow {
       const float x = origin[0] * 1080, y = origin[1] * 1080;
       pose.parentCamera = {float((x / 540. - 1) * aspect), float(1 - y / 540.),
                            float(pose.width), float(pose.height)};
-      pose.horizontalFov = 39.6;
+      pose.horizontalFov = kPanelFov;
       pose.expanded = printSurface;
       pose.printSurface = printSurface;
       pose.bottomTexture = flatKey;
