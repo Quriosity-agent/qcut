@@ -287,11 +287,14 @@ kernel void dustField(texture2d<float, access::write> out [[texture(0)]],
   float2 value = 0;
   float weight = 1, norm = 0;
   for (int octave = 0; octave < 8; ++octave) {
-    float2 at = p * (octave ? settings.x * settings.y : settings.x);
+    // Recenter before both uses. Moving this to the end loses a subpixel
+    // when the next octave crosses a power of two.
+    float2 center = fma(p, settings.w, -.5f) + .5f;
+    float2 at = octave ? center * (settings.x * settings.y) : p * settings.x;
     float2 sample = float2(dustBand(at, 3.11f), dustBand(at, 10.71f));
     value += (.5f + sample * .5f) * weight;
     norm += weight;
-    if (octave > 0) p = (fma(p, settings.w, -.5f) + .5f) * settings.y;
+    if (octave > 0) p = center * settings.y;
     weight *= settings.z;
   }
   float2 encoded = saturate(value / norm) * 255;
