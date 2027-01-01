@@ -261,9 +261,8 @@ for (const { id, graph, layers } of recipes) {
 		mediaPreviewVersions.set(id, "travel-shutter-v1");
 }
 
-for (const id of ["ae-instant-camera", "ae-flipping-flash"]) {
-	mediaPreviewVersions.set(id, "window-path-v1");
-}
+mediaPreviewVersions.set("ae-instant-camera", "window-path-v1");
+mediaPreviewVersions.set("ae-flipping-flash", "window-path-v2");
 
 for (const id of [
 	"seq-box-zoom",
@@ -277,9 +276,12 @@ for (const id of [
 mediaPreviewVersions.set("seq-thermal", "filtered-sequence-v2");
 mediaPreviewVersions.set("seq-peel", "peel-raster-v1");
 
-for (const id of ["seq-convergence", "seq-gold-dust"]) {
-	mediaPreviewVersions.set(id, "sequence-clock-v4");
-}
+mediaPreviewVersions.set("seq-convergence", "sequence-clock-v4");
+mediaPreviewVersions.set("seq-gold-dust", "particle-frequency-v1");
+mediaPreviewVersions.set("seq-camera-flash", "badge-coverage-v1");
+mediaPreviewVersions.set("ae-water-overlap", "packed-lens-v1");
+mediaPreviewVersions.set("ae-calendar-jump", "incoming-glow-v1");
+mediaPreviewVersions.set("ae-comic-tear", "print-grid-v1");
 
 mediaPreviewVersions.set("ae-curtain-grid", "filtered-fxaa-v3");
 for (const id of ["ae-window-drift", "ae-window-stack"]) {
