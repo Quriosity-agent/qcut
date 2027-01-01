@@ -4,6 +4,7 @@
 #include "ae-peel-mesh.hpp"
 #include "ae-triangle.hpp"
 #include "sequence-pipeline.hpp"
+#include <optional>
 
 namespace qcut::transitions {
 
@@ -14,6 +15,7 @@ class Peel {
   std::vector<float> depth_;
   Buffer sheet_, mask_, temp_;
   ae::MediaArchive::Texture shadowMask_;
+  std::optional<ae::MediaArchive::Texture> normalMap_;
   static constexpr float camera = .56367898f;
   static constexpr float near = .01f;
   static constexpr ae::DropShadow shadow{30, 45, 60, .6f};
@@ -21,7 +23,9 @@ class Peel {
   static Vertex lerp(Vertex a, Vertex b, float p) {
     return {std::lerp(a.x, b.x, p), std::lerp(a.y, b.y, p), std::lerp(a.z, b.z, p),
             std::lerp(a.nx, b.nx, p), std::lerp(a.ny, b.ny, p), std::lerp(a.nz, b.nz, p),
-            std::lerp(a.u, b.u, p), std::lerp(a.v, b.v, p)};
+            std::lerp(a.u, b.u, p), std::lerp(a.v, b.v, p),
+            std::lerp(a.tx, b.tx, p), std::lerp(a.ty, b.ty, p), std::lerp(a.tz, b.tz, p),
+            std::lerp(a.bx, b.bx, p), std::lerp(a.by, b.by, p), std::lerp(a.bz, b.bz, p)};
   }
 
   // Clip at the near plane before dividing by depth. Folded corners can cross the camera.
@@ -82,8 +86,7 @@ class Peel {
       return falloff * falloff * (1 + d2) * .25f;
     }
 
-    Lighting(Vector position, Vector normal) {
-      const auto n = normal.unit();
+    Lighting(Vector position, Vector n) {
       auto view = (Vector{0, 0, camera} - position).unit();
       const float nv = n.dot(view);
       if (nv < 0) view = view - n * (2 * nv);
@@ -140,13 +143,27 @@ class Peel {
       const auto interpolate = [&](float Vertex::*member) {
         return (da * a.*member + db * b.*member + dc * c.*member) / d;
       };
-      const float u = .5f + (interpolate(&Vertex::u) - .5f) * extent / image.width;
-      const float v = .5f + (interpolate(&Vertex::v) - .5f) * extent / image.height;
+      const float atlasU = interpolate(&Vertex::u), atlasV = interpolate(&Vertex::v);
+      const float u = .5f + (atlasU - .5f) * extent / image.width;
+      const float v = .5f + (atlasV - .5f) * extent / image.height;
       // The bottom edge stays clamped unless the horizontal tile also wraps.
       const bool wrap = u < .01f || u > .99f || v < .01f;
       const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
       const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
-      const Vector normal{interpolate(&Vertex::nx), interpolate(&Vertex::ny), interpolate(&Vertex::nz)};
+      const auto direction = [&](float Vertex::*x, float Vertex::*y, float Vertex::*z) {
+        return Vector{interpolate(x), interpolate(y), interpolate(z)}.unit();
+      };
+      auto normal = direction(&Vertex::nx, &Vertex::ny, &Vertex::nz);
+      if (normalMap_) {
+        const auto tangent = direction(&Vertex::tx, &Vertex::ty, &Vertex::tz);
+        const auto bitangent = direction(&Vertex::bx, &Vertex::by, &Vertex::bz);
+        const auto map = sequence::sample(normalMap_->size, normalMap_->pixels, atlasU, 1 - atlasV);
+        const auto detail = Vector{map[0] - 127.5f, map[1] - 127.5f, map[2] - 127.5f}.unit();
+        // Normalize the 1% fabric perturbation before mixing interpolated basis vectors.
+        constexpr float strength = .01f;
+        const auto bump = (Vector{0, 0, 1 - strength} + detail * strength).unit();
+        normal = tangent * bump.x + bitangent * bump.y + normal * bump.z;
+      }
       const auto lit = Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
       // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
       return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
@@ -158,11 +175,17 @@ class Peel {
   explicit Peel(ae::MediaArchive& archive) : shadowMask_(archive.readTexture()) {
     ae::checkMedia(shadowMask_.size.width == 1080 && shadowMask_.size.height == 1080 &&
                    shadowMask_.frames.size() == 1);
+    if (archive.hasNextTexture()) {
+      normalMap_.emplace(archive.readTexture());
+      ae::checkMedia(normalMap_->size.width == 1024 && normalMap_->size.height == 1024 &&
+                     normalMap_->frames.size() == 1);
+    }
   }
 
   void render(const Sampler& image, ae::MediaArchive& archive, ae::MediaArchive::Texture& plate,
               Pixels a, Pixels b, Output out, double p) {
-    ae::peelFrame(archive, plate, p, vertices_);
+    ae::peelFrame(archive, plate, p, vertices_, normalMap_.has_value());
+    if (normalMap_) archive.fetch(*normalMap_, 0, true);
     depth_.assign(out.size() / 4, 0);
     sheet_.assign(out.size(), 0);
     ae::parallelRows<65536>(image, [&](std::size_t begin, std::size_t end) {
