@@ -72,6 +72,28 @@ void checkBackFaceCoverage() {
   }
 }
 
+void checkProjectedOverlay() {
+  const Sampler plate{2,6}, canvas{1,3};
+  Bytes input(4 * plate.width * plate.height);
+  Bytes out{0,0,0,255, 4,8,16,64, 20,40,80,192};
+  ShutterProjection camera;
+  const float distance = camera.setLens(canvas, canvas, 39.6f);
+  const float aspect = float(canvas.width) / canvas.height;
+  camera.frames.front() = {{aspect,0,0}, {0,1,0}, {0,0,-distance}};
+  camera.taps = 1;
+  camera.twoSided = 1;
+  // The first footprint averages to red 136.5 and alpha 225.25.
+  // Reconstructing straight color before blending rounds the tie up.
+  for (int i = 0; i < 4; ++i) {
+    storeColor(input, 4 * i, {136.f + (i % 2), 42, 18, i ? 225.f : 226.f});
+    storeColor(input, 4 * (4 + i), {128, 64, 32, 128});
+  }
+  assert(!camera.metal(plate, Pixels(input).first(input.size() - 1), canvas, out, out));
+  assert(!camera.metal(plate, input, canvas, out, Pixels(out).first(out.size() - 1)));
+  assert(camera.metal(plate, input, canvas, out, out));
+  assert((out == Bytes{137,42,18,255, 130,68,40,160, 20,40,80,192}));
+}
+
 void checkFrame() {
   const Sampler size{8,5};
   Bytes input(4 * size.width * size.height), back(input), out(input), flipped(input);
@@ -147,6 +169,7 @@ int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   checkFrame();
   checkBackFaceCoverage();
+  checkProjectedOverlay();
 #endif
 }
 """
