@@ -577,6 +577,8 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 if "graph" in recipe:
                     from ae_aperture import write_aperture_shadows
                     write_aperture_shadows(f, package, recipe["graph"], write_texture=write_texture)
+                    from ae_warp_uv import write_warp_uv
+                    write_warp_uv(f, package, recipe, write_texture=write_texture)
             length = f.tell()
             header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
             if len(header) >= HEADER_SIZE or length > 2**31:
