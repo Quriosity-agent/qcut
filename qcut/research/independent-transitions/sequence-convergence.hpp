@@ -57,9 +57,11 @@ class Convergence {
   }
 
   void scatterLayer(const Sampler& image, const Sampler& source, Pixels layer,
-                    std::array<float, 4> shift, float extent) {
+                    std::array<float, 4> shift, float extent,
+                    [[maybe_unused]] ae::ScatterInput input = ae::ScatterInput::Band) {
 #ifdef QCUT_METAL_AE_MOTION
-    if (ae::metalConvergenceScatter(image, noise_, source, layer, input_, shift, extent)) return;
+    if (ae::metalConvergenceScatter(image, noise_, source, layer, input_, shift, extent, input))
+      return;
 #endif
     const auto [dx, dy, x0, y0] = shift;
     sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
@@ -391,7 +393,8 @@ class Convergence {
     const auto zoom = ConvergenceMotion::ramp(tick, 23, 60, {1. / 6, 1. / 6, 5. / 6, 5. / 6}, 1, 0);
     const float scale = 1 + zoom * (28.f / 115);
     // The backdrop samples the incoming grain before applying the separate animated zoom.
-    if (fill > 0) scatterLayer(image, image, b, {8.f / 75, -8.f / 75, 0, 0}, 1.2f);
+    if (fill > 0)
+      scatterLayer(image, image, b, {8.f / 75, -8.f / 75, 0, 0}, 1.2f, ae::ScatterInput::Footage);
     const float leftGrade = t < 40 ? grading(false, t) : 0;
     const float rightGrade = grading(true, t);
     const ConvergenceResolve resolve{previous_, next_, input_, grade_.pixels, flecks,
