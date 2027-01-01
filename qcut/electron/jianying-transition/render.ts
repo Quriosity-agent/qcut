@@ -13,11 +13,11 @@ import {
 	type JianyingTransitionRenderRequest,
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
-import { jianyingModelDirectory } from "../jianying-effect/model-directory.js";
 import {
-	INDEPENDENT_CATALOG,
-	MEDIA_CATALOG,
-} from "../native-pipeline/transitions/independent-catalog.js";
+	referenceCommand,
+	transitionBridgeEnvironment,
+} from "./reference-bridge.js";
+import { INDEPENDENT_CATALOG } from "../native-pipeline/transitions/independent-catalog.js";
 import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
 import {
 	renderIndependentTimeline,
@@ -51,7 +51,6 @@ import {
 
 const MAX_RAW_TRANSITION_RENDER_ATTEMPTS = 5;
 const windowSlide = INDEPENDENT_CATALOG.find(({ id }) => id === "window-slide");
-const cameraFlash = MEDIA_CATALOG.find(({ id }) => id === "seq-camera-flash");
 const photoFlip = INDEPENDENT_CATALOG.find(
 	({ id }) => id === "camera-photo-flip"
 );
@@ -80,25 +79,6 @@ async function isReadableFile({ filePath }: { filePath: string }) {
 	} catch {
 		return false;
 	}
-}
-
-export function transitionBridgeEnvironment({
-	transition,
-}: {
-	transition: Pick<JianyingTransitionDefinition, "id" | "metadataMd5">;
-}): NodeJS.ProcessEnv {
-	// Supplying a finder switches Swing into algorithm mode. Other packages
-	// must not inherit an unrelated model directory from the parent process.
-	const { JY_MODEL_DIRECTORY: _inherited, ...env } = process.env;
-	if (
-		cameraFlash &&
-		transition.id === cameraFlash.nativeId &&
-		transition.metadataMd5 === cameraFlash.packageHash
-	) {
-		const models = jianyingModelDirectory();
-		if (models) env.JY_MODEL_DIRECTORY = models;
-	}
-	return env;
 }
 
 async function renderRawTransition({
@@ -131,11 +111,20 @@ async function renderRawTransition({
 	const appFrameworks = inspection.appBundlePath
 		? path.join(inspection.appBundlePath, "Contents", "Frameworks")
 		: undefined;
+	const env = transitionBridgeEnvironment({
+		transition,
+		runtimeRoot: inspection.runtimeRootPath,
+	});
+	if (env.JY_TRANSITION_TEXTURE_MODE) env.TMPDIR = path.dirname(rawOutput);
+	const command = await referenceCommand({
+		bridgePath: inspection.bridgePath,
+		env,
+	});
 	await runProcess({
-		command: inspection.bridgePath,
+		command,
 		args: [inspection.runtimeRootPath, "transition-video"],
 		env: {
-			...transitionBridgeEnvironment({ transition }),
+			...env,
 			DYLD_LIBRARY_PATH: [
 				runtimeFrameworks,
 				appFrameworks,
