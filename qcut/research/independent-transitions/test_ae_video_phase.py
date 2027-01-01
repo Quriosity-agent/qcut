@@ -88,6 +88,39 @@ class VideoPhaseTests(unittest.TestCase):
         np.testing.assert_array_equal(left + weight, expected)
         self.assertEqual(columns.size, 0)
 
+    def test_soft_matte_resolves_luma_and_chroma_half_steps(self):
+        from ae_video import _decoder
+
+        width, height = 256, 4
+        y = np.full((height, width), 112, np.uint8)
+        u = np.full((height // 2, width // 2), 128, np.uint8)
+        y[:, 1::2] = 205
+        v = u.tobytes()
+        decode = _decoder(width, height, False, soft_key=True)
+        luma = decode(y.tobytes() + u.tobytes() + v)
+        self.assertEqual(luma[0, 1:7:2, 0].tolist(), [220, 220, 219])
+
+        y.fill(112)
+        u[:, 1::2] = 192
+        data = y.tobytes() + u.tobytes() + v
+        self.assertEqual(decode(data)[0, 1:7:2, 2].tolist(), [145, 211, 143])
+        for packed in (True, "full-width"):
+            np.testing.assert_array_equal(
+                _decoder(width, height, packed, soft_key=True)(data),
+                _decoder(width, height, packed)(data),
+            )
+
+    def test_only_the_key_source_uses_matte_sampling(self):
+        from import_ae_media import input_assets
+
+        graph = [
+            dict(id="bg", op="layers", layers=[dict(asset="background.mp4")]),
+            dict(id="plate", op="layers", layers=[dict(asset="flowers.mp4")]),
+            dict(id="key", op="soft-key", inputs=["plate"]),
+            dict(id="inline", op="soft-key"),
+        ]
+        self.assertEqual(input_assets(dict(graph=graph), "soft-key", 0), {"flowers.mp4"})
+
     def test_only_the_third_wave_input_supplies_displacement_video(self):
         from import_ae_media import wave_maps
 
