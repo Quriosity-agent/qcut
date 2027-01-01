@@ -99,6 +99,21 @@ struct AnimatedWindow {
            degrees.value(0) == 0;
   }
 
+  // Early flipping-card packs retained the temporal ease but reduced a 3D
+  // position to X. Restore its spatial handles in the 1280-unit composition.
+  void restoreFlipPath() {
+    const auto keys = cx.segments();
+    if (keys.size() != 1 || cy.animated() || cy.value(0) != .5) return;
+    const auto& key = keys.front();
+    if (key.hold || key.start != .125 || key.end != .791667 ||
+        std::abs(key.from[0] - 2006. / 1280) > 1e-12 || key.to[0] != .5) return;
+    auto point = [](double x) { return Point<2>{x / 1280 * 1080, 540}; };
+    Segment<2> step{key.start, key.end, point(2006), point(640), key.easing};
+    step.path.emplace(step.from, point(1896.59917449951), point(652.176072120667), step.to);
+    path.emplace(std::vector<Segment<2>>{std::move(step)});
+    cx = cy;  // Both scalar offsets stay centered under the spatial path.
+  }
+
   void read(MediaArchive& archive) {
     int flags;
     archive.record(flags);
@@ -126,6 +141,8 @@ struct AnimatedWindow {
     }
     cx.read(archive, -16, 16, true);
     cy.read(archive, -16, 16, true);
+    if (flags == 65 && archive.preset() == "ae-flipping-flash" &&
+        archive.version() == "3a51e0ef06036df5064fa34aecbb1f4f") restoreFlipPath();
     width.read(archive, 0, 32);
     height.read(archive, 0, 32);
     degrees.read(archive, -36000, 36000, true);
