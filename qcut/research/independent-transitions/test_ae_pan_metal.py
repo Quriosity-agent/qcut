@@ -129,13 +129,13 @@ bool checkFlow(const Sampler& grid) {
 
 bool checkDisplacement(const Sampler& grid) {
   using Offset = std::array<float, 2>;
-  bool secondaryLattice = false;
+  bool secondaryLattice = false, retainsPrecision = false;
   std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
-  if (metalConvergenceGrain(grid, std::span(field).first(field.size() - 1), 0)) return false;
+  if (metalConvergenceOffsets(grid, std::span(field).first(field.size() - 1), 0)) return false;
   for (float seed : {0.f, 16.667f, 75.f}) {
-    if (!metalConvergenceGrain(grid, field, seed) ||
-        !metalConvergenceGrain(grid, next, seed + 2) ||
-        !metalConvergenceGrain(grid, replay, seed) || field != replay) return false;
+    if (!metalConvergenceOffsets(grid, field, seed) ||
+        !metalConvergenceOffsets(grid, next, seed + 2) ||
+        !metalConvergenceOffsets(grid, replay, seed) || field != replay) return false;
     for (std::size_t y = 0; y < grid.height; ++y) {
       for (std::size_t x = 0; x < grid.width; ++x) {
         const std::size_t i = y * grid.width + x;
@@ -143,12 +143,15 @@ bool checkDisplacement(const Sampler& grid) {
         const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
         const auto expected = PrintGrain::PlateGrain(grid, u, v).displacement(seed);
         for (int k = 0; k < 2; ++k) {
-          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected[k]) > .5f) return false;
+          const float bytes = field[i][k] * 255;
+          // A byte-scaled cache changes half-byte ties in the subsequent blend.
+          retainsPrecision |= field[i][k] != bytes / 255;
+          if (!std::isfinite(bytes) || std::abs(bytes - expected[k]) > .5f) return false;
         }
       }
     }
   }
-  return grid.width == 1 || secondaryLattice;
+  return grid.width == 1 || (secondaryLattice && retainsPrecision);
 }
 
 bool checkRadialPhase() {
