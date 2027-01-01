@@ -110,6 +110,23 @@ class VideoPhaseTests(unittest.TestCase):
                 _decoder(width, height, packed)(data),
             )
 
+    def test_displacement_chroma_rounds_once_per_coefficient(self):
+        from ae_video import _decoder
+
+        neutral = [128] * 4
+        red = bytes([243, 214] + [128] * 14 + neutral + [83, 0, 128, 128])
+        green = bytes([252, 92] + [128] * 14 + [189, 0, 128, 128] + neutral)
+        decode = _decoder(8, 2, False, flow_map=True)
+        self.assertEqual(decode(red)[0, 1].tolist(), [158, 255, 238, 255])
+        self.assertEqual(decode(green)[0, 1].tolist(), [124, 104, 224, 255])
+        matte = _decoder(8, 2, False, soft_key=True)
+        for payload in (red, green):
+            np.testing.assert_array_equal(matte(payload), decode(payload))
+        for packed in (True, "full-width"):
+            np.testing.assert_array_equal(
+                _decoder(8, 2, packed, flow_map=True)(green), _decoder(8, 2, packed)(green)
+            )
+
     def test_only_the_key_source_uses_matte_sampling(self):
         from import_ae_media import input_assets
 
