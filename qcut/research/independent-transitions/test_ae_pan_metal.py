@@ -54,6 +54,22 @@ bool checkProjectedRed(const Sampler& grid) {
   return true;
 }
 
+template<class Style>
+bool checkParticle(const Sampler& grid, Style style) {
+  std::vector<float> noise(grid.width * grid.height), replay(noise.size());
+  if (!metalParticleGrain(grid, noise, style) ||
+      !metalParticleGrain(grid, replay, style) || noise != replay) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+      const float expected = PrintGrain::PlateGrain(grid, u, v).particle(style);
+      const float actual = noise[y * grid.width + x];
+      if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return false;
+    }
+  }
+  return true;
+}
+
 bool checkDisplacement(const Sampler& grid) {
   using Offset = std::array<float, 2>;
   bool secondaryLattice = false;
@@ -149,17 +165,9 @@ int main() {
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
     if (!checkDisplacement(grid)) return 46;
     if (!checkProjectedRed(grid)) return 47;
-    std::vector<float> noise(grid.width * grid.height), replay(noise.size());
-    if (!metalParticleGrain(grid, noise, power) ||
-        !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
-    for (std::size_t y = 0; y < grid.height; ++y) {
-      for (std::size_t x = 0; x < grid.width; ++x) {
-        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
-        const float expected = PrintGrain::PlateGrain(grid, u, v).particle(power);
-        const float actual = noise[y * grid.width + x];
-        if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return 36;
-      }
-    }
+    if (!checkParticle(grid, power)) return 35;
+    if (!checkParticle(grid, ParticleGrain{.21f})) return 36;
+    if (!checkParticle(grid, ParticleGrain{.28f, -.2f, .5f})) return 48;
   }
   std::array<StretchShutter::Pose, 6> stretch;
   stretch.fill({{.5f, .5f}, {1, 1}});
