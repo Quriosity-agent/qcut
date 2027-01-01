@@ -26,6 +26,7 @@ import {
 	composePreparedVisualLayers,
 	type PreparedVisualLayer,
 } from "./ffmpeg/visual-layer-compositor";
+import { buildScaleCanvasFilter } from "./ffmpeg/scale-canvas";
 import { videoFitBox } from "./ffmpeg/video-fit-box";
 import { buildVideoFitFilter } from "./ffmpeg/video-fit-filter";
 import {
@@ -670,6 +671,7 @@ function visualWithoutColorGradeMasks(visual: VideoVisual): VideoVisual {
 }
 
 interface AnimationExpressions {
+	pulseAmplitude: number;
 	x: string;
 	y: string;
 	scale: string;
@@ -709,8 +711,10 @@ function buildAnimationExpressions({
 	apply(visual.animationInType ?? "none", enter);
 	apply(visual.animationOutType ?? "none", exit);
 	const intensity = clamp(visual.comboAnimationIntensity ?? 0.5, 0, 1);
-	if (visual.comboAnimationType === "pulse") {
-		scale.push(`1+sin(${timeVariable}*2*PI)*${0.04 * intensity}`);
+	const pulseAmplitude =
+		visual.comboAnimationType === "pulse" ? 0.04 * intensity : 0;
+	if (pulseAmplitude > 0) {
+		scale.push(`1+sin(${timeVariable}*2*PI)*${pulseAmplitude}`);
 	}
 	if (visual.comboAnimationType === "drift") {
 		x.push(`sin(${timeVariable}*PI)*${width * 0.03 * intensity}`);
@@ -719,6 +723,7 @@ function buildAnimationExpressions({
 	return {
 		x: x.map((value) => `(${value})`).join("+"),
 		y: y.map((value) => `(${value})`).join("+"),
+		pulseAmplitude,
 		scale: scale.map((value) => `(${value})`).join("*"),
 		opacity: opacity.map((value) => `(${value})`).join("*"),
 	};
@@ -1904,22 +1909,6 @@ function buildSegmentFilters({
 		program: source.effectRenderProgram,
 		property: "rotation",
 	});
-	if (fitBox.transpose && !effectRotates) {
-		const rotated = `video_${segmentIndex}_rotated`;
-		steps.push(`[${current}]transpose=${fitBox.transpose}[${rotated}]`);
-		current = rotated;
-	} else if (
-		visual.rotation !== 0 ||
-		(visual.keyframes?.rotation?.length ?? 0) > 0 ||
-		effectRotates
-	) {
-		const rotated = `video_${segmentIndex}_rotated`;
-		steps.push(
-			`[${current}]rotate=angle='((${rotation})+(${effectTransformMotion.rotation}))*PI/180':ow='hypot(iw,ih)':oh='hypot(iw,ih)':c=none[${rotated}]`
-		);
-		current = rotated;
-	}
-
 	const opacity = buildVideoKeyframeExpression({
 		visual,
 		property: "opacity",
@@ -1947,8 +1936,47 @@ function buildSegmentFilters({
 	});
 	const alpha = `video_${segmentIndex}_opacity`;
 	const opacityProduct = `(${opacity})*(${opacityAnimation.opacity})*(${effectOpacityMotion.opacity})*(${effectAudioOpacity})`;
+	const opaque = isConstantExpression({ expression: opacityProduct, value: 1 });
+	const needsRotation =
+		visual.rotation !== 0 ||
+		(visual.keyframes?.rotation?.length ?? 0) > 0 ||
+		effectRotates;
+	const changesSize =
+		(visual.keyframes?.scaleX?.length ?? 0) > 1 ||
+		(visual.keyframes?.scaleY?.length ?? 0) > 1 ||
+		transformAnimation.scale !== "(1)";
+	if (changesSize && (needsRotation || fitBox.transpose || !opaque)) {
+		const peak = ({ axis }: { axis: "scaleX" | "scaleY" }) => {
+			const frames = visual.keyframes?.[axis];
+			if (!frames?.length) return visual[axis];
+			return frames.reduce((max, frame) => Math.max(max, frame.value), 0);
+		};
+		const canvas = buildScaleCanvasFilter({
+			peakWidth: fitBox.width * peak({ axis: "scaleX" }),
+			peakHeight: fitBox.height * peak({ axis: "scaleY" }),
+			animationInType: visual.animationInType,
+			animationOutType: visual.animationOutType,
+			pulseAmplitude: transformAnimation.pulseAmplitude,
+		});
+		const canvasLabel = `video_${segmentIndex}_scale_canvas`;
+		steps.push(`[${current}]${canvas}[${canvasLabel}]`);
+		current = canvasLabel;
+	}
+
+	if (fitBox.transpose && !effectRotates) {
+		const rotated = `video_${segmentIndex}_rotated`;
+		steps.push(`[${current}]transpose=${fitBox.transpose}[${rotated}]`);
+		current = rotated;
+	} else if (needsRotation) {
+		const rotated = `video_${segmentIndex}_rotated`;
+		steps.push(
+			`[${current}]rotate=angle='((${rotation})+(${effectTransformMotion.rotation}))*PI/180':ow='hypot(iw,ih)':oh='hypot(iw,ih)':c=none[${rotated}]`
+		);
+		current = rotated;
+	}
+
 	steps.push(
-		isConstantExpression({ expression: opacityProduct, value: 1 })
+		opaque
 			? `[${current}]format=rgba[${alpha}]`
 			: `[${current}]format=rgba,geq=` +
 					`r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':` +
