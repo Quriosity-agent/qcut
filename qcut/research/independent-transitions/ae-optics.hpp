@@ -70,9 +70,14 @@ inline void edgeFilter(const Sampler& image, Pixels src, Output dst,
 
 enum class LensAxis { Horizontal, Diagonal };
 
+#ifdef QCUT_METAL_FXAA
+bool metalPincushion(const Sampler&, Pixels, Output, float radial, float curve);
+#endif
+
 template<class Sample>
 void radialLensPass(const Sampler& image, Output dst, float fov, bool inverse,
-                    std::vector<std::uint8_t>& scratch, UV center, LensAxis axis, Sample sample) {
+                    std::vector<std::uint8_t>& scratch, UV center, LensAxis axis, Sample sample,
+                    [[maybe_unused]] Pixels input = {}) {
   const double f = fov / 180.;
   const bool diagonal = axis == LensAxis::Diagonal;
   const float axisScale = diagonal ? float(image.width * image.width) /
@@ -82,8 +87,12 @@ void radialLensPass(const Sampler& image, Output dst, float fov, bool inverse,
     linear = 218.48 * std::pow(f, 73.79) - 54.266 + 69.83 * f;
   const float curve = inverse ? 3.82 * std::pow(f, 2.54) + .529 * f : f <= .5 ? 22.759 * std::pow(f, 3.167) + .431 * f :
       std::pow(1.6583124 + 9.085 * (f - .5) + 1914.57 * std::pow(f - .5, 6.15), 2);
+  const bool centered = inverse && !diagonal && center.u == .5f && center.v == .5f;
+#ifdef QCUT_METAL_FXAA
+  if (centered && !input.empty() && metalPincushion(image, input, dst, linear, curve)) return;
+#endif
   scratch.resize(dst.size());
-  if (inverse && !diagonal && center.u == .5f && center.v == .5f) {
+  if (centered) {
     const RasterGrid grid(image);
     const float aspect = float(image.height) / image.width;
     parallelPass(image, scratch, [&](float x, float y, std::size_t) {
@@ -116,7 +125,7 @@ void radialLensPass(const Sampler& image, Output dst, float fov, bool inverse,
 inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, bool inverse,
                        std::vector<std::uint8_t>& scratch, UV center = {.5f, .5f}, LensAxis axis = LensAxis::Horizontal) {
   radialLensPass(image, dst, fov, inverse, scratch, center, axis,
-                 [&](UV uv) { return samplePlate(image, src, uv); });
+                 [&](UV uv) { return samplePlate(image, src, uv); }, src);
 }
 
 inline void channelShake(const Sampler& image, Pixels src, Output dst, double time,
