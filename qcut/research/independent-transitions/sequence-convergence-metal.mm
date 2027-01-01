@@ -96,20 +96,20 @@ fragment float4 gradePlate(Frame p [[stage_in]], texture2d<float> frame [[textur
 fragment float4 resolvePlate(Frame p [[stage_in]], texture2d<float> first [[texture(0)]],
                              texture2d<float> second [[texture(1)]], texture2d<float> base [[texture(2)]],
                              texture2d<float> vignette [[texture(3)]], constant float4& settings [[buffer(0)]]) {
-  float4 left = first.sample(linear, p.uv);
-  float4 right = second.sample(linear, p.uv);
-  float2 offset = float2(p.uv.x, 1 - p.uv.y) - .5f;
-  offset.x *= settings.x;
-  offset /= settings.y;
-  offset.x /= settings.x;
-  float2 pos = .5f + offset;
+  float2 foregroundUV(p.uv.x, 1 - p.uv.y);
+  float4 left = first.sample(linear, foregroundUV);
+  float4 right = second.sample(linear, foregroundUV);
+  float x = (p.uv.x - .5f) * settings.x / settings.y / settings.x;
+  // Round the scaled Y offset before recentering. A fused add can cross a subtexel.
+  float y = precise::divide(p.uv.y - .5f, settings.y);
+  float2 pos = .5f + float2(x, y);
   // The backdrop filter rounds half-subtexels before reversing Y.
   float height = 256 * settings.w;
   pos.y = 1 - floor(pos.y * height + .5f) / height;
   float4 back = base.sample(linear, pos);
-  float amount = settings.z * vignette.sample(linear, p.uv).r;
-  float3 combined = right.rgb + (1 - right.a) * amount * back.rgb;
-  return float4(1 - (1 - left.rgb) * (1 - combined), 1);
+  float3 masked = (back.rgb * settings.z) * vignette.sample(linear, p.uv).r;
+  float3 combined = mix(masked, right.rgb / max(.001f, right.a), right.a);
+  return float4(fma(left.rgb - 1, 1 - combined, 1.f), 1);
 }
 
 fragment float4 maskBand(Frame p [[stage_in]], texture2d<float> source [[texture(0)]],
@@ -296,6 +296,12 @@ bool ConvergenceResolve::metal(const Sampler& image, Output out) const {
         !draw(command, gpu.finish, result, {ratio, scale, fill, float(image.height)},
               std::array{left, right, base, mask}) || !ae::Compute::complete(command)) return false;
     readPixels(result, out);
+    // Resolve in bottom-up raster order so interpolation happens before the Y flip.
+    const auto stride = 4 * image.width;
+    for (std::size_t y = 0; y < image.height / 2; ++y) {
+      auto row = out.begin() + y * stride;
+      std::swap_ranges(row, row + stride, out.begin() + (image.height - 1 - y) * stride);
+    }
     return true;
   }
 }
