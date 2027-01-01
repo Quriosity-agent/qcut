@@ -75,6 +75,33 @@ fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p 
   return dye * (255.f * .88f);
 }
 
+fragment float4 scatterWarp(Varying pixel [[stage_in]], texture2d<float> layer [[texture(0)]],
+                            texture2d<float> noise [[texture(1)]], constant float4* p [[buffer(0)]]) {
+  const float2 dir = 1.f - 2.f * noise.read(uint2(pixel.point.xy)).rg;
+  const float2 offset = p[0].xy * dir;
+  const float2 pos = .5f + ((pixel.uv - offset - p[0].zw) - .5f) / p[1].x;
+  if (any(pos < 0) || any(pos > 1)) return 0;
+  const float height = p[1].y * 256.f;
+  const float v = 1 - floor(pos.y * height + .5f) / height;
+  return layer.sample(linear, float2(pos.x, v));
+}
+
+fragment float4 flowWarp(Varying pixel [[stage_in]], texture2d<float> flow [[texture(0)]],
+                         texture2d<float> layer [[texture(1)]], constant float4& p [[buffer(0)]]) {
+  const float2 size = p.xy;
+  const float extent = max(size.x, size.y);
+  const float2 uv = pixel.uv;
+  const float2 field = .5f + fma(uv, size, -.5f * size) / extent;
+  const float2 delta = flow.sample(linear, float2(field.x, 1 - field.y)).rg - .5f;
+  const float2 contrast = fma(delta * p.z, 10.f, .5f) - .5f;
+  const float2 offset = fma(contrast, p.w, uv) - 1;
+  const float2 mirrored = abs((offset - 2 * floor(offset / 2)) - 1);
+  // Quantize from the bottom edge before converting to top-down texture rows.
+  const float height = size.y * 256.f;
+  const float v = 1 - floor(mirrored.y * height + .5f) / height;
+  return layer.sample(linear, float2(mirrored.x, v));
+}
+
 fragment float particleNoise(Varying pixel [[stage_in]], constant float4* data [[buffer(0)]]) {
   // Preserve UNORM octave rounding and compute the reciprocal here. A CPU
   // round trip through power can move a displacement across half a byte.
@@ -337,7 +364,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
-  id<MTLRenderPipelineState> particleGrain, convergenceGrain, red;
+  id<MTLRenderPipelineState> particleGrain, convergenceGrain, red, warp, scatter;
   MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
                 radial(raster(@"grainFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")),
@@ -358,7 +385,9 @@ struct MotionGPU : Compute {
                 convergenceGrain(raster(@"grainFrame", @"convergenceNoise", nil, MTLPixelFormatInvalid,
                                         1, MetalBlend::Replace, MTLPixelFormatRG32Float)),
                 red(raster(@"grainFrame", @"projectedRed", nil, MTLPixelFormatInvalid,
-                           1, MetalBlend::Replace, MTLPixelFormatR32Float)) {}
+                           1, MetalBlend::Replace, MTLPixelFormatR32Float)),
+                warp(raster(@"fullFrame", @"flowWarp")),
+                scatter(raster(@"fullFrame", @"scatterWarp")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -428,8 +457,9 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
       if (!enc) return false;
       [enc setRenderPipelineState:pipeline];
       if (from) [enc setFragmentTexture:from atIndex:0];
-      if constexpr (std::is_same_v<Parameters, ShutterProjection>)
-        [enc setFragmentTexture:(base ? base : from) atIndex:1];
+      if (base) [enc setFragmentTexture:base atIndex:1];
+      else if constexpr (std::is_same_v<Parameters, ShutterProjection>)
+        [enc setFragmentTexture:from atIndex:1];
       [enc setFragmentBytes:&settings length:sizeof(settings) atIndex:0];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
@@ -456,6 +486,23 @@ bool metalParticleGrain(const Sampler& image, std::span<float> noise, ParticleGr
   const std::array params{float(image.width) / image.height, style.scale, x, y,
                           1.414f, .18f, .42f, style.contrast, style.saturation, 0.f, 0.f, 0.f};
   return motionPass(image, {}, noise, params, &MotionGPU::particleGrain);
+}
+
+bool metalConvergenceScatter(const Sampler& image, Pixels noise, const Sampler& layer, Pixels base,
+                             Output dst, std::array<float, 4> shift, float scale) {
+  if (noise.size() != image.width * image.height * 4 || dst.size() != noise.size() ||
+      base.size() < layer.width * layer.height * 4 || scale <= 0 || !std::isfinite(scale) ||
+      !std::all_of(shift.begin(), shift.end(), [](float v) { return std::isfinite(v); })) return false;
+  const std::array params{shift[0], shift[1], shift[2], shift[3], scale, float(layer.height), 0.f, 0.f};
+  return motionPass<std::array<float, 8>>(image, base, dst, params, &MotionGPU::scatter, nullptr, &layer, noise);
+}
+
+bool metalConvergenceFlow(const Sampler& image, Pixels layer, const Sampler& flow, Pixels map,
+                          Output dst, float warp) {
+  if (layer.size() != image.width * image.height * 4 || dst.size() != layer.size() ||
+      map.size() != flow.width * flow.height * 4 || !std::isfinite(warp)) return false;
+  const std::array params{float(image.width), float(image.height), warp, .3f};
+  return motionPass<std::array<float, 4>>(image, map, dst, params, &MotionGPU::warp, nullptr, &flow, layer);
 }
 
 bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
