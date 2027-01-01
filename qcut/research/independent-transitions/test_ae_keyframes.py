@@ -11,6 +11,7 @@ import unittest
 
 PROBE = r"""
 #include "ae-layers.hpp"
+#include "ae-split-easing.hpp"
 #include "band-slide-animation.hpp"
 #include "circle-split-animation.hpp"
 #include "smoke-animation.hpp"
@@ -52,6 +53,36 @@ int main(int argc, char** argv) {
       if (value) std::cout << value->front() << ' ';
       else std::cout << "gap ";
     }
+  } else if (mode == "split-easing") {
+    using qcut::transitions::ae::restoreSplitEasing;
+    // The whole curve has controls -8 and 9. Its extrema are at .2 and .8.
+    std::array<Segment<1>, 3> split{{
+      {0, .2, {0}, {-2.2}, {1./3, 8./11, 2./3, 1}},
+      {.2, .8, {-2.2}, {3.2}, {1./3, 0, 2./3, 1}},
+      {.8, 1, {3.2}, {1}, {1./3, 0, 2./3, 3./11}},
+    }};
+    const auto restored = restoreSplitEasing(split);
+    if (!restored || restored->segments().size() != 1) return 1;
+    const Easing original{1./3, -8, 2./3, 9};
+    for (double t : {.91, .01, .3, .8, .63, .2, .91})
+      std::cout << restored->at(t).value()[0] - original.sample(t) << ' ';
+    // Sharing extrema alone is insufficient to prove a common cubic.
+    split[1].easing.x1 += .001;
+    if (restoreSplitEasing(split)) return 2;
+    split[1].easing.x1 -= .001;
+    const auto invalid = [&](auto modify) {
+      auto copy = split;
+      modify(copy[1]);
+      return restoreSplitEasing(copy).has_value();
+    };
+    if (invalid([](auto& key) { key.hold = true; }) ||
+        invalid([](auto& key) { key.additive = true; }) ||
+        invalid([](auto& key) { key.axes.emplace(); }) ||
+        invalid([](auto& key) { key.path.emplace(key.from, key.from, key.to, key.to); }) ||
+        invalid([](auto& key) { key.easing.y1 = .2; key.easing.y2 = .8; }) ||
+        invalid([](auto& key) { key.easing.x1 = 0; key.easing.x2 = 1; }) ||
+        invalid([](auto& key) { key.start += .01; key.end -= .01; }) ||
+        invalid([](auto& key) { key.from = key.to = {0}; })) return 3;
   } else if (mode == "curves") {
     const Track<3> axes{{
       .start = 0, .end = 1, .from = {0,0,0}, .to = {1,1,1}, .easing = diagonal,
@@ -159,6 +190,11 @@ class AEKeyframeTests(unittest.TestCase):
     def test_hold_gap_clamping_and_half_open_intervals(self):
         self.assertEqual(self.probe("intervals")[0].split(),
                          "2 2 2 7 7 gap gap 9 11 11".split())
+
+    def test_split_shutter_easing_inverts_time_once(self):
+        errors = list(map(float, self.probe("split-easing")[0].split()))
+        self.assertEqual(len(errors), 7)
+        self.assertLess(max(map(abs, errors)), 1e-10)
 
     def test_independent_axes_and_equal_endpoint_pulse(self):
         values = list(map(float, self.probe("curves")[0].split()))
