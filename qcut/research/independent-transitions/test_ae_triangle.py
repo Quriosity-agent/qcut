@@ -25,7 +25,7 @@ void check(bool reversed) {
   constexpr float start = .5f + offset, stop = 4.5f + offset;
   const MeshVertex a{start, start, 0, 0}, b{stop, start, 1, 0};
   const MeshVertex c{stop, stop, 1, 1}, d{start, stop, 0, 1};
-  constexpr bool snapped = rule == MeshRaster::SnappedBottomLeft;
+  constexpr bool snapped = rule != MeshRaster::ExactUV;
   const auto shade = [&](float u, float v, std::size_t index) {
     const int x = index / 4 % 6, y = index / 4 / 6;
     ++visits[index / 4];
@@ -48,7 +48,8 @@ void check(bool reversed) {
   for (int y = 0; y < 6; ++y)
     for (int x = 0; x < 6; ++x) {
       const bool inX = snapped ? x < 4 : x > 0 && x <= 4;
-      assert(visits[y * 6 + x] == (inX && y > 0 && y <= 4));
+      const bool inY = rule == MeshRaster::SnappedTopLeft ? y < 4 : y > 0 && y <= 4;
+      assert(visits[y * 6 + x] == (inX && inY));
     }
 }
 
@@ -56,6 +57,7 @@ int main() {
   for (bool reversed : {false, true}) {
     check<MeshRaster::ExactUV>(reversed);
     check<MeshRaster::SnappedBottomLeft>(reversed);
+    check<MeshRaster::SnappedTopLeft>(reversed);
   }
 }
 """
