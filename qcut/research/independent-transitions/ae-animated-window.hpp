@@ -255,16 +255,18 @@ struct AnimatedWindow {
       }
     }
     pose.expanded = pose.videoPlate || path.has_value() || anchorX != .5f || anchorY != .5f;
-    if (printSurface && !path && !parentScale && !parentPath && !tilt && !halfOpen &&
+    const bool flatKey = pose.softKey && !mirror && angle == 0;
+    if ((printSurface || flatKey) && !path && !parentScale && !parentPath && !tilt && !halfOpen &&
         !inner && anchorX == .5f && anchorY == .5f) {
-      // Print layers store float positions in a 1080-unit square before camera placement.
+      // Flat layers store float positions in a 1080-unit square before camera placement.
       const double aspect = double(size.width) / size.height;
       const float x = origin[0] * 1080, y = origin[1] * 1080;
       pose.parentCamera = {float((x / 540. - 1) * aspect), float(1 - y / 540.),
                            float(pose.width), float(pose.height)};
       pose.horizontalFov = 39.6;
-      pose.expanded = true;
-      pose.printSurface = true;
+      pose.expanded = printSurface;
+      pose.printSurface = printSurface;
+      pose.bottomTexture = flatKey;
     }
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
