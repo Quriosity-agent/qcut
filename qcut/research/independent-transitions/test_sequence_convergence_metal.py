@@ -105,7 +105,18 @@ void composite() {
   }
   ConvergenceResolve pass{left, right, background, grade, sparks, matte, 0, 0, 1, 1};
   assert(pass.metal(image, out) && out == background);
-  for (std::size_t i = 0; i < right.size(); i += 4) right[i + 3] = 255;
+  std::fill(matte.begin() + matte.size() / 2, matte.end(), 0);
+  assert(pass.metal(image, out));
+  for (std::size_t i = 0; i < out.size(); i += 4) {
+    const auto y = i / (7 * 4);
+    if (y < 2) assert(out[i] == 0 && out[i + 1] == 0);
+    if (y == 2) assert(out[i + 1] == 10);
+    if (y > 2) assert(out[i] == background[i] && out[i + 1] == 20);
+  }
+  for (std::size_t i = 0; i < right.size(); i += 4) {
+    right[i] = i;
+    right[i + 3] = 255;
+  }
   assert(pass.metal(image, out) && out == right);
   assert(!pass.metal(image, Output(out).subspan(4)));
   pass.fill = NAN;
