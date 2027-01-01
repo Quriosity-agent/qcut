@@ -142,6 +142,9 @@ jobs:
       - name: Verify packaged dependencies
         run: bun run verify:packaged-dependencies
 
+      - name: Verify packaged FFmpeg and FFprobe
+        run: bun run verify:packaged-ffmpeg
+
       - name: Verify packaged RIFE host
         run: bun run verify:packaged-rife
 
@@ -294,6 +297,12 @@ jobs:
       - name: Verify packaged dependencies
         run: bun run verify:packaged-dependencies
 
+      - name: Verify packaged FFmpeg and FFprobe
+        env:
+          # afterPack removes the x64 binaries from the arm64 app.
+          FFMPEG_STAGE_TARGETS: darwin-arm64
+        run: bun run verify:packaged-ffmpeg
+
       - name: Verify packaged RIFE host
         run: bun run verify:packaged-rife
 
@@ -435,6 +444,9 @@ jobs:
 
       - name: Verify packaged dependencies
         run: bun run verify:packaged-dependencies --linux-pty
+
+      - name: Verify packaged FFmpeg and FFprobe
+        run: bun run verify:packaged-ffmpeg
 
       - name: Verify packaged RIFE host
         run: bun run verify:packaged-rife
