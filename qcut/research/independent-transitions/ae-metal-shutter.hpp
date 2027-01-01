@@ -76,7 +76,11 @@ fragment float projectedRed(Varying pixel [[stage_in]], texture2d<float> plate [
                             constant Projection& proj [[buffer(0)]]) {
   float2 uv = cardUV(proj.frames[0], cameraRay(pixel.uv, proj));
   if (any(uv < 0) || any(uv > 1)) return 0;
-  return plate.sample(linear, float2(uv.x, 1 - uv.y)).r;
+  // The plate is addressed bottom-up. Round the subtexel before flipping
+  // texture rows so ties stay on the original side of the boundary.
+  const float grid = plate.get_height() * 256.f;
+  const float v = 1 - floor(uv.y * grid + .5f) / grid;
+  return plate.sample(linear, float2(uv.x, v)).r;
 }
 
 fragment float4 projectedOverlay(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
