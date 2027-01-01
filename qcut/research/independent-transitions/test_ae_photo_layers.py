@@ -34,6 +34,32 @@ class PhotoLayerTests(MediaFixture):
         self.assertTrue((pixels[2, 8, 32] == A).all())
         self.assertTrue((pixels[1] == pixels[3, :, ::-1]).all())
 
+    def test_legacy_flip_keeps_the_spatial_center_during_a_turn(self):
+        name = "ae-flipping-flash"
+        version = "3a51e0ef06036df5064fa34aecbb1f4f"
+        ease = [.000875, 1, .578766, 1]
+        scalar = [[.125, 1.5671875000000002, ease], [.791667, .5]]
+        path = [[.125, .791667, *ease, 2006 / 1280, .5, 1896.59917449951 / 1280,
+                 .5, 652.176072120667 / 1280, .5, .5, .5]]
+        y, x = np.indices((36, 64))
+        grid = np.full((36, 64, 4), 255, np.uint8)
+        grid[..., :3] = ((x + y) % 2 * 255)[..., None]
+
+        def render(digest, *, explicit):
+            pose = dict(width=.6, height=.6, yaw=35, degrees=-4)
+            card = dict(id="card", op="window", inner=True, pose=pose)
+            if explicit:
+                card["path"] = path
+            else:
+                pose["cx"] = scalar
+            self.recipe.update(id=name, packageHash=digest, graph=[card])
+            self.build(replace=True)
+            return self.render_frames(np.zeros_like(grid), grid, preset=name, n=25)
+
+        expected = render(version, explicit=True)
+        np.testing.assert_array_equal(render(version, explicit=False), expected)
+        self.assertFalse(np.array_equal(render("b" * 32, explicit=False), expected))
+
     def test_shadow_and_fill_keep_cutout(self):
         nodes = [
             dict(id="blank", op="layers"),
