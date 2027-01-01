@@ -24,6 +24,25 @@ PROBE = r"""
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
 
+bool checkPlateOrigin() {
+  const Sampler grid(256, 256);
+  ShutterProjection camera;
+  const float distance = camera.setLens(grid, grid, 39.6);
+  camera.taps = 1;
+  camera.twoSided = 1;
+  camera.frames[0] = {{1.11f, 0, 0, 0}, {0, 1.09f, 0, 0}, {0, .02f, -distance, 1}};
+  std::vector<float> red(grid.width * grid.height);
+  std::vector<uint8_t> src(red.size() * 4, 255), base(src.size()), overlay(src.size());
+  for (std::size_t i = 0; i < red.size(); ++i) src[4 * i] = (i * 41 + i / grid.width * 149) % 256;
+  if (!camera.metalRed(grid, src, grid, red) ||
+      !camera.metal(grid, src, grid, overlay, base)) return false;
+  // A direct red sample and an opaque overlay differ only by the render target's quantization.
+  for (std::size_t i = 0; i < red.size(); ++i) {
+    if (!std::isfinite(red[i]) || std::abs(overlay[i * 4] - 255.f * red[i]) > .50002f) return false;
+  }
+  return true;
+}
+
 bool checkProjectedRed(const Sampler& grid) {
   const Sampler plate(13, 9);
   std::vector<std::uint8_t> src(plate.width * plate.height * 4, 255);
@@ -176,8 +195,10 @@ bool checkRadialPhase() {
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   if (@available(macOS 10.15, *)) {
-    if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1] &&
-        !checkRadialPhase()) return 80;
+    if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1]) {
+      if (!checkRadialPhase()) return 80;
+      if (!checkPlateOrigin()) return 51;
+    }
   }
   const Sampler size{65, 37};
   std::vector<uint8_t> source(4 * size.width * size.height), output(source.size());
