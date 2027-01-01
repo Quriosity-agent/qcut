@@ -98,6 +98,17 @@ fragment float4 scatterWarp(Varying pixel [[stage_in]], texture2d<float> layer [
   return layer.sample(linear, float2(pos.x, v));
 }
 
+fragment float4 turbulenceWarp(Varying pixel [[stage_in]], texture2d<float> field [[texture(0)]],
+                               texture2d<float> layer [[texture(1)]], constant float4& p [[buffer(0)]]) {
+  const float2 uv = pixel.uv;
+  const float4 noise = field.sample(linear, float2(uv.x, 1 - uv.y));
+  const float2 delta = (noise.rb + noise.ga / 255 - .5f) * (p.z / p.xy);
+  const float2 mirrored = abs(fract((uv + delta) * .5f + .5f) * 2 - 1);
+  const float height = p.y * 256;
+  const float v = 1 - floor(mirrored.y * height + .5f) / height;
+  return layer.sample(linear, float2(mirrored.x, v));
+}
+
 fragment float4 flowWarp(Varying pixel [[stage_in]], texture2d<float> flow [[texture(0)]],
                          texture2d<float> layer [[texture(1)]], constant float4& p [[buffer(0)]]) {
   const float2 size = p.xy;
@@ -377,6 +388,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
   id<MTLRenderPipelineState> particleGrain, convergenceGrain, red, warp, scatter;
+  id<MTLRenderPipelineState> turbulenceBottom, turbulenceTop;
   MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
                 radial(raster(@"grainFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")),
@@ -399,7 +411,9 @@ struct MotionGPU : Compute {
                 red(raster(@"grainFrame", @"projectedRed", nil, MTLPixelFormatInvalid,
                            1, MetalBlend::Replace, MTLPixelFormatR32Float)),
                 warp(raster(@"grainFrame", @"flowWarp")),
-                scatter(raster(@"grainFrame", @"scatterWarp")) {}
+                scatter(raster(@"grainFrame", @"scatterWarp")),
+                turbulenceBottom(raster(@"grainFrame", @"turbulenceWarp")),
+                turbulenceTop(raster(@"fullFrame", @"turbulenceWarp")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -487,13 +501,23 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     // Reversing vertices instead changes subtexel ties before mirror addressing.
     if constexpr (!color) {
       invertRows(out, image.width, image.height);
-    } else if (pipeline == gpu.warp || pipeline == gpu.scatter) {
+    } else if (pipeline == gpu.warp || pipeline == gpu.scatter || pipeline == gpu.turbulenceBottom) {
       invertRows(out, image.width * 4, image.height);
     }
     return true;
   }
 }
 }  // namespace
+
+bool Turbulence::metalWarp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
+                           Pixels field, float scale) const {
+  if (!reflect || pinEdges || origin == WarpOrigin::Texel || !std::isfinite(scale) ||
+      src.size() != image.width * image.height * 4 || out.size() != src.size() ||
+      field.size() != plane.width * plane.height * 4 || !supportsSharedTextures(motionGPU().device)) return false;
+  const auto pass = origin == WarpOrigin::Bottom ? &MotionGPU::turbulenceBottom : &MotionGPU::turbulenceTop;
+  const std::array params{float(image.width), float(image.height), scale, 0.f};
+  return motionPass<std::array<float, 4>>(image, field, out, params, pass, nullptr, &plane, src);
+}
 
 bool Turbulence::metalDisplacement(const Sampler& plane, Output out, const RasterGrid& grid) const {
   @autoreleasepool {
