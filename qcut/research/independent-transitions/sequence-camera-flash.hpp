@@ -62,6 +62,10 @@ class CameraFlash {
     const float fit = std::min(width / dial.width, height / dial.height);
     const float left = width * .5f + (dial.x - dial.width * .5f) * fit;
     const float top = height * .5f + (dial.y - dial.height * .5f) * fit;
+    // The shader scales the anchor by reciprocal dimensions before the
+    // subtraction. Direct division shifts inclusive half-pixel edges.
+    const ae::UV anchor{left * (1.f / width), top * (1.f / height)};
+    const ae::UV scale{width / (45 * fit), height / (45 * fit)};
     archive.fetch(focus_, int(time));
     archive.fetch(border, 0);
     archive.fetch(icon, 0);
@@ -74,8 +78,7 @@ class CameraFlash {
       if (focus.u >= 0 && focus.u <= 1)
         color = ae::normal(color, ae::texture(focus_.size, focus_.pixels, focus), opacity);
       // The standalone bridge has no face detector. Use the landscape indicator.
-      const ae::UV badge{(uv.u - left / width) * width / (45 * fit),
-                         ((1 - top / height) - (1 - uv.v)) * height / (45 * fit)};
+      const ae::UV badge{(uv.u - anchor.u) * scale.u, (uv.v - anchor.v) * scale.v};
       if (badge.u >= 0 && badge.u <= 1 && badge.v >= 0 && badge.v <= 1)
         color = ae::normal(color, ae::texture(icon.size, icon.pixels, badge), opacity);
       return ae::normal(color, ae::texture(border.size, border.pixels, uv), opacity);
