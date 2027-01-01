@@ -75,6 +75,7 @@ using TextureUsage = std::array<bool, 16>;
 struct MediaGroup {
   std::string base;
   std::vector<MediaLayer> layers;
+  bool videoPlate = false;
 
   void read(MediaArchive& archive, int count, int textures, float aspect,
             std::span<bool> used) {
@@ -427,7 +428,14 @@ class CompositionGraph {
         node.window.emplace().read(archive);
         // Image slots 0 and 1 are the two source clips.
         if (b.index >= 2 && b.index - 2 < std::size_t(i)) {
-          const auto& source = nodes_[b.index - 2].op;
+          auto& input = nodes_[b.index - 2];
+          const auto& source = input.op;
+          auto& group = input.group;
+          if (source == "layers" && group.base == "clear" && group.layers.size() == 1 &&
+              group.layers.front().source == "image" && group.layers.front().video) {
+            group.videoPlate = true;
+            node.window->videoPlate = true;
+          }
           node.window->softKey = source == "soft-key";
           node.window->inflatedPlate = source == "inflate";
         }
