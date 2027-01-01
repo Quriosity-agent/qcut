@@ -41,6 +41,21 @@ void test_texel_tie() {
   assert(output[4 * (2 * frame.width + 7)] == 175);
 }
 
+void test_unsigned_octaves() {
+  using Field = ae::Turbulence;
+  const Sampler plane(32, 18);
+  Field field{1, 1.5f, 3.5f, .25f, true, 10, false, .02f};
+  auto constant = [](float, float, float, float) -> Field::Pair { return {.25f, .5f}; };
+  std::vector<std::uint8_t> bytes(4 * plane.width * plane.height);
+  // A constant gradient isolates the low-byte tie from hash and trig precision.
+  const auto i = 4 * (plane.width + 31);
+  field.displacement(plane, bytes, constant, true);
+  assert(bytes[i + 1] == 191 && bytes[i + 3] == 191);
+  field.accumulation = Field::Accumulation::Unit;
+  field.displacement(plane, bytes, constant, true);
+  assert(bytes[i + 1] == 190 && bytes[i + 3] == 190);
+}
+
 void test_particle_frequency_order() {
   for (auto image : {Sampler(256, 144), Sampler(144, 256)}) {
     const Sampler field(image.width / 4, image.height / 4);
@@ -59,6 +74,7 @@ void test_particle_frequency_order() {
 
 int main() {
   test_particle_frequency_order();
+  test_unsigned_octaves();
   test_texel_tie();
   // Both axes use the same centered transform on an exact square grid.
   const Axis x(256, 720, 3.5f, 9, false, 1);
