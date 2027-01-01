@@ -204,6 +204,12 @@ bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
   return compose(size, a, b, out, panels);
 }
 
+bool PanelRenderer::renderOver(const Sampler& size, Pixels front, Output back, ScreenPanel panel) {
+  panel.overlay = 1;
+  panel.second = panel.full = 0;
+  return compose<ScreenPanel>(size, front, back, back, {&panel, 1}, true);
+}
+
 bool PanelRenderer::renderScreens(const Sampler& size, Pixels a, Pixels b, Output out,
                                    std::span<const ScreenPanel> panels) {
   return compose(size, a, b, out, panels);
@@ -211,7 +217,7 @@ bool PanelRenderer::renderScreens(const Sampler& size, Pixels a, Pixels b, Outpu
 
 template <class Layer>
 bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
-                            std::span<const Layer> panels) {
+                            std::span<const Layer> panels, bool over) {
   constexpr bool screen = std::is_same_v<Layer, ScreenPanel>;
   size.validate(a, b, out, 0);
   @autoreleasepool {
@@ -225,9 +231,10 @@ bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
     auto& f = *textures_;
     const auto region = MTLRegionMake2D(0, 0, size.width, size.height);
     [f.a replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:size.width * 4];
-    [f.b replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:size.width * 4];
+    auto background = over ? f.prev : f.b;
+    [background replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:size.width * 4];
     auto command = [gpu.queue commandBuffer];
-    unsigned first = 1;
+    unsigned first = !over;
     for (const auto& panel : panels) {
       const auto camera = [&] {
         if constexpr (screen) return panel;
