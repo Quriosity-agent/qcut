@@ -343,11 +343,11 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 		mediaPreviewVersions.get(id) ?? "rgba8-q4-texel",
 		...fileRevision({ stats }),
 	];
-	if (id !== "ae-fusion-iris") return key;
+	if (id !== "ae-fusion-iris" && id !== "ae-wave-blur") return key;
 	const candidate = directory.localPath({ id });
 	if (candidate === file) return key;
 
-	// The host validates the optional shadow textures. Track both inputs without
+	// The host validates the optional graph textures. Track both inputs without
 	// inflating the archive on the editor thread.
 	try {
 		const local = fs.lstatSync(candidate, {
@@ -359,7 +359,10 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 			local.size > stats.size &&
 			local.size <= 512n * 1024n
 		) {
-			key.push("aperture", ...fileRevision({ stats: local }));
+			key.push(
+				id === "ae-wave-blur" ? "warp-uv" : "aperture",
+				...fileRevision({ stats: local })
+			);
 		}
 	} catch {
 		// An unreadable user directory must not disable the bundled graph.
