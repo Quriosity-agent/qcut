@@ -209,6 +209,7 @@ class GoldDust {
     prepareFields(image, atlas, pixels);
     const float gain = std::exp2(value(exposure, t) / 2.2f);
     const float strength = value(opacity, t) / 100;
+    const float inverseOpacity = 1 / std::max(strength, 1e-5f);
     map_.resize(pixels * 4);
     ae::parallelPass(image, map_, [&](float x, float y, std::size_t i) {
       const float c = std::nearbyint(a[i] * gain);
@@ -220,10 +221,12 @@ class GoldDust {
       const auto plate = projected_.empty() ? sequence::sample(atlas.size, atlas.pixels, u, v)
                                             : Color{255 * projected_[i / 4], 0, 0, 255};
       if (a[i + 3] == 255 && plate[3] == 255) {
-        // Blend in normalized light before quantizing the displacement.
-        const float back = base / 255, front = plate[0] / 255;
+        // The plate is premultiplied before overlay. Cancelling its opacity
+        // algebraically changes half-byte ties in the displacement texture.
+        const float back = base / 255;
+        const float front = (plate[0] / 255 * strength) * inverseOpacity;
         const float lit = back <= .5f ? 2 * back * front : 1 - 2 * (1 - back) * (1 - front);
-        return Color{255 * rgba8::mix(back, lit, strength), 0, 0, 255};
+        return Color{rgba8::toByte(rgba8::mix(back, lit, strength)), 0, 0, 255};
       }
       return ae::composite({base, 0, 0, float(a[i + 3])}, plate, strength, ae::BlendMode::Overlay);
     });
@@ -273,7 +276,8 @@ class GoldDust {
       return sequence::toBytes(sequence::sampleXY(image, layer_, x, sample));
     });
     const float size = value(bright ? brightSize : darkSize, t);
-    ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0};
+    ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0,
+                              ae::Turbulence::Accumulation::Unit};
     turbulence.draw(image, work_, layer_, reduced_, true);
     glow_.apply(image, layer_, work_, value(bright ? brightGlow : darkGlow, t), .1f, .22f, 360, true);
     const Warmth warm(value(shadows, t));
