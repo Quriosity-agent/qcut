@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 #include "ae-transform.hpp"
 #include "sampling-rgba8.hpp"
 
@@ -24,7 +25,8 @@ inline void convergingLens(const Sampler& image, Pixels src, Output dst, float c
   });
 }
 
-inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
+inline void edgeFilter(const Sampler& image, Pixels src, Output dst,
+                       const RasterGrid* grid = nullptr) {
   auto luma = [](Color c) { return .299f * c[0] + .587f * c[1] + .114f * c[2]; };
   parallelPass(image, dst, [&](float x, float y, std::size_t offset) {
     const float left = std::max(x - 1, .5f), top = std::max(y - 1, .5f);
@@ -43,6 +45,12 @@ inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
     dx = std::clamp(dx / norm, -8.f, 8.f);
     dy = std::clamp(dy / norm, -8.f, 8.f);
     const auto tap = [&](float t) {
+      if (grid) {
+        const auto uv = grid->seed(std::size_t(x), std::size_t(y), true);
+        const float u = std::fma(t, dx * (1.f / image.width), uv.u);
+        const float v = std::fma(t, dy * (1.f / image.height), 1 - uv.v);
+        return rgba8::sampleXY(image, src, u * image.width, v * image.height);
+      }
       return rgba8::sampleXY(image, src, x + dx * t, y + dy * t);
     };
     auto inner = tap(-1.f / 6);
@@ -75,6 +83,24 @@ void radialLensPass(const Sampler& image, Output dst, float fov, bool inverse,
   const float curve = inverse ? 3.82 * std::pow(f, 2.54) + .529 * f : f <= .5 ? 22.759 * std::pow(f, 3.167) + .431 * f :
       std::pow(1.6583124 + 9.085 * (f - .5) + 1914.57 * std::pow(f - .5, 6.15), 2);
   scratch.resize(dst.size());
+  if (inverse && !diagonal && center.u == .5f && center.v == .5f) {
+    const RasterGrid grid(image);
+    const float aspect = float(image.height) / image.width;
+    parallelPass(image, scratch, [&](float x, float y, std::size_t) {
+      const auto uv = grid.seed(std::size_t(x), std::size_t(y), true);
+      const float u = uv.u - .5f, v = uv.v - .5f;
+      const float dy = v * aspect;
+      const float r2 = std::fma(dy, dy, u * u);
+      const float scale = 1 / std::fma(curve, r2, std::fma(linear, std::sqrt(r2), 1.f));
+      // Half subtexels round up in the original bottom-origin texture.
+      const auto snap = [&](float offset, float extent) {
+        return std::round(std::fma(offset, scale, .5f) * extent * 256) / (extent * 256);
+      };
+      return sample(UV{snap(u, image.width), 1 - snap(v, image.height)});
+    });
+    edgeFilter(image, scratch, dst, &grid);
+    return;
+  }
   parallelPass(image, scratch, [&](float x, float y, std::size_t) {
     const float u = x / image.width - center.u, v = y / image.height - center.v;
     const float dy = v * image.height / image.width;
