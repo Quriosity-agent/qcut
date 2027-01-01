@@ -366,7 +366,10 @@ vertex DustPoint dustPosition(uint id [[vertex_id]], uint instance [[instance_id
   float2 shape = g.size / min(g.size.x, g.size.y);
   float3 tone = mask.sample(linear, fromBottom(uv), level(0)).rgb;
   float edge = (1 + g.feather) * g.t;
-  float amount = smoothstep(edge - g.feather, edge, dot(tone, float3(.299f, .587f, .114f)));
+  // Preserve RGB accumulation order. A one-ULP luma change can move an
+  // entire sprite edge across a pixel center after the displacement curve.
+  float luma = (.299f * tone.r + .587f * tone.g) + .114f * tone.b;
+  float amount = smoothstep(edge - g.feather, edge, luma);
   float opacity = pow(amount, .25f);
   if (src.sample(linear, fromBottom(uv), level(0)).a * opacity < .01f)
     return {float4(2, 2, 0, 1), 0, 0, 0, 0};
