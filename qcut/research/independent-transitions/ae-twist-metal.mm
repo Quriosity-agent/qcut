@@ -106,13 +106,17 @@ struct InflateGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
 
   InflateGPU() : Compute(inflateSource), pipeline(raster(@"inflate", @"sampleSurface")) {
-    if (!pipeline || !supportsSharedTextures(device)) return;
+    if (pipeline && supportsSharedTextures(device)) mesh = makeMesh({});
+  }
+
+  id<MTLBuffer> makeMesh(const WarpUV& texture) const {
     const auto& grid = warpGeometry();
     std::vector<MeshVertex> vertices;
     vertices.reserve(count);
     const auto add = [&](int i, int j) {
       const auto& p = grid.vertices[j][i];
-      vertices.push_back({p.x, -p.y, p.texture.u, p.texture.v});
+      const auto uv = texture.at(i, j, p.texture);
+      vertices.push_back({p.x, -p.y, uv.u, uv.v});
     };
     for (int j = 0; j < grid.rows; ++j) {
       for (int i = 0; i < grid.columns; ++i) {
@@ -125,16 +129,19 @@ struct InflateGPU : Compute {
         add(i, j + 1);
       }
     }
-    mesh = [device newBufferWithBytes:vertices.data() length:vertices.size() * sizeof(MeshVertex)
+    return [device newBufferWithBytes:vertices.data() length:vertices.size() * sizeof(MeshVertex)
                                options:MTLResourceStorageModeShared];
   }
 };
 }  // namespace
 
-bool metalInflate(const Sampler& image, Pixels src, Output out, float strength) {
+bool metalInflate(const Sampler& image, Pixels src, Output out, float strength,
+                  const WarpUV& texture) {
   @autoreleasepool {
     static const InflateGPU gpu;
     if (!gpu.mesh) return false;
+    auto mesh = texture.empty() ? gpu.mesh : gpu.makeMesh(texture);
+    if (!mesh) return false;
     auto input = rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, src);
     auto result = rgbaSurface(gpu.device, image, MTLTextureUsageRenderTarget);
     if (!input || !result) return false;
@@ -142,7 +149,7 @@ bool metalInflate(const Sampler& image, Pixels src, Output out, float strength) 
     auto enc = targetEncoder(cmd, result);
     if (!enc) return false;
     [enc setRenderPipelineState:gpu.pipeline];
-    [enc setVertexBuffer:gpu.mesh offset:0 atIndex:0];
+    [enc setVertexBuffer:mesh offset:0 atIndex:0];
     [enc setVertexBytes:&strength length:sizeof(strength) atIndex:1];
     [enc setFragmentTexture:input atIndex:0];
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:gpu.count];
@@ -209,5 +216,8 @@ bool Twist::metal(Pixels a, Pixels b, Output out, const Projection& p, float sca
     [right getBytes:out.data() bytesPerRow:w * 4 fromRegion:region mipmapLevel:0];
     return true;
   }
+}
+bool metalInflate(const Sampler& image, Pixels src, Output out, float strength) {
+  return metalInflate(image, src, out, strength, {});
 }
 }  // namespace qcut::transitions::ae
