@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -136,13 +137,18 @@ class PrintGrain {
 #ifdef QCUT_METAL_AE_MOTION
     if (metalPaperGrain(im, src, dst, {strength, cells, frac(power), saturation})) return;
 #endif
+    const RasterGrid grid(im);
+    const float aspect = float(im.width) / im.height;
     parallelPass(im, dst, [&](float x, float y, std::size_t i) {
-      const float u = x / im.height, v = 1 - y / im.height;
+      const auto uv = grid.seed(std::size_t(x), std::size_t(y), true);
+      const float u = uv.u * aspect, v = uv.v;
       auto c = readColor(src, i);
       float a[3];
       for (int k = 0; k < 3; k++) {
-        float z =
-            std::lerp(octave(u, v, cells, 2 * k), octave(u, v, cells * 2, 2 * k), frac(power));
+        // The paper shader folds lattice spacing into each hash rate before
+        // multiplying by the cell index. Reversing the order changes the grain.
+        const float z = std::lerp(octave<true>(u, v, cells, 2 * k),
+                                  octave<true>(u, v, cells * 2, 2 * k), frac(power));
         a[k] = .5f + 5.5f * z;
       }
       float avg = (a[0] * .42f + a[1] * 1.414f + a[2] * .18f) / 2.014f;
