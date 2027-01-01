@@ -1,6 +1,9 @@
 #pragma once
 
 #include "ae-gaussian.hpp"
+#ifdef QCUT_METAL_DIRECTIONAL
+#include "ae-directional.hpp"
+#endif
 
 namespace qcut::transitions::ae {
 
@@ -91,6 +94,17 @@ inline void streakFilter(const Sampler& full, const Sampler& from, Pixels src, c
       }
     }
   });
+}
+
+inline void directionalStreak(const Sampler& image, Pixels input, Output output, double amount,
+                              bool vertical, const Sampler& reduced, Output crop) {
+#ifdef QCUT_METAL_DIRECTIONAL
+  const DirectionalParameters parameters{!vertical, false, 1, amount, 0, 1};
+  const DirectionalKernel kernel(image, amount, !vertical);
+  if (renderDirectionalMetal(image, input, {}, output, parameters, kernel)) return;
+#endif
+  streakSource(image, input, reduced, crop);
+  streakFilter(image, reduced, crop, image, output, amount, vertical);
 }
 
 }  // namespace qcut::transitions::ae

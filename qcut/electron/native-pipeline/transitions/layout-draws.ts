@@ -18,13 +18,19 @@ export function parseLayoutDraws({ value }: { value: unknown }) {
 	});
 }
 
-export function encodeLayoutDraws({ draws }: { draws: readonly number[] }) {
-	if (!draws.length || draws.length > maxDraws)
+export function validateLayoutDraws({ draws }: { draws: readonly number[] }) {
+	if (!Array.isArray(draws) || !draws.length || draws.length > maxDraws)
 		throw new Error("Invalid camera layout draw count.");
-	const bytes = Buffer.alloc(draws.length * 8);
-	for (const [index, draw] of draws.entries()) {
+	for (const draw of draws) {
 		if (!Number.isFinite(draw) || draw < 0 || draw >= 1)
 			throw new Error("Invalid camera layout draw.");
+	}
+}
+
+export function encodeLayoutDraws({ draws }: { draws: readonly number[] }) {
+	validateLayoutDraws({ draws });
+	const bytes = Buffer.alloc(draws.length * 8);
+	for (const [index, draw] of draws.entries()) {
 		bytes.writeDoubleBE(draw, index * 8);
 	}
 	return bytes.toString("hex");

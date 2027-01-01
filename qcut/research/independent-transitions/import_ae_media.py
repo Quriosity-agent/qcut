@@ -76,9 +76,12 @@ def media_path(root, asset):
     return path
 
 
-def wave_maps(recipe):
+def input_assets(recipe, op, port):
     graph = recipe.get("graph", ())
-    plates = {node["inputs"][2] for node in graph if node["op"] == "wave"}
+    plates = {
+        node["inputs"][port]
+        for node in graph if node["op"] == op and len(node.get("inputs") or ()) > port
+    }
     return {
         layer["asset"]
         for node in graph if node["id"] in plates
@@ -86,14 +89,23 @@ def wave_maps(recipe):
     }
 
 
-def media_frames(root, asset, packed, *, wave_map=False):
+def matte_assets(recipe):
+    # A one-level mask error can redirect a sprite across several pixels.
+    return input_assets(recipe, "soft-key", 0) | input_assets(recipe, "dust-disperse", 1)
+
+
+def wave_maps(recipe):
+    return input_assets(recipe, "wave", 2)
+
+
+def media_frames(root, asset, packed, *, wave_map=False, soft_key=False):
     if asset == "time-prism-curves":
         from import_time_prism import curves
         return curves(root)
     path = media_path(root, asset)
     if asset.endswith(".mp4"):
         from ae_video import decode_video
-        return decode_video(path, packed, wave_map=wave_map)
+        return decode_video(path, packed, wave_map=wave_map, soft_key=soft_key)
     return sequence_frames(path)
 
 
@@ -356,7 +368,7 @@ def write_sequence(stream, recipe, package):
         write_thermal(stream, package, write_texture)
         return
     if mode == "peel":
-        from import_ae_peel import POSES, peel_frames
+        from import_ae_peel import POSES, normal_texture, peel_frames
         if (count, offset, split, cut) != (POSES, 0, 0, .5):
             raise ValueError("Invalid peel timing")
         shadow = package / "AmazingFeature/image/shadowMask.png"
@@ -365,8 +377,14 @@ def write_sequence(stream, recipe, package):
         if not shadow.is_file():
             raise ValueError("Missing peel shadow")
         line(stream, mode, count, offset, split, cut)
-        write_texture(stream, peel_frames(package))
+        normal = normal_texture(package)
+        write_texture(stream, peel_frames(package, material=normal is not None))
         write_texture(stream, sequence_frames(shadow))
+        if normal is not None:
+            pixels = next(sequence_frames(normal))
+            if pixels.shape != (1024, 1024, 4):
+                raise ValueError("Invalid peel normal texture dimensions")
+            write_texture(stream, [pixels])
         return
     from import_broadcast import write_broadcast
     if write_broadcast(stream, package, (mode, count, offset, split, cut), line=line,
@@ -544,8 +562,11 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                         emit_layer(f, layer, textures)
                 pixel_counts = {}
                 maps = wave_maps(recipe)
+                mattes = matte_assets(recipe)
                 for asset, packed in textures:
-                    if asset in maps:
+                    if asset in mattes:
+                        frames = media_frames(root, asset, packed, soft_key=True)
+                    elif asset in maps:
                         frames = media_frames(root, asset, packed, wave_map=True)
                     else:
                         frames = media_frames(root, asset, packed)
@@ -556,6 +577,8 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 if "graph" in recipe:
                     from ae_aperture import write_aperture_shadows
                     write_aperture_shadows(f, package, recipe["graph"], write_texture=write_texture)
+                    from ae_warp_uv import write_warp_uv
+                    write_warp_uv(f, package, recipe, write_texture=write_texture)
             length = f.tell()
             header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
             if len(header) >= HEADER_SIZE or length > 2**31:

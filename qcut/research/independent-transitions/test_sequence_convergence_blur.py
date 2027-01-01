@@ -6,7 +6,7 @@ from cpp_probe import run_cpp_probe
 
 
 PROBE = r"""
-#include "sequence-convergence-blur.hpp"
+#include "sequence-convergence.hpp"
 #include "sequence-color-cube.hpp"
 #include "sequence-pipeline.hpp"
 #include <cassert>
@@ -29,6 +29,29 @@ void clocks() {
   assert(Blur::spacing(frame, mask, true) == 1);
   assert(std::abs(Blur::spacing(frame, mask, false) - 1.01953125f) < 1e-6);
   assert(Blur::spacing(Sampler(144, 256), Sampler(48, 87), false) == 1);
+}
+
+void delayedControls() {
+  constexpr double step = 1. / 24;
+  constexpr double frame = 3. / 24;
+  const float previous = 60 * convergenceTime(frame - step);
+  assert(previous < 5 && previous > 4.9999f);
+  assert(ConvergenceMotion::outgoing(previous)[1].bloom == 0);
+  assert(ConvergenceMotion::outgoing(5)[1].bloom > 0);
+  assert(convergenceTime(frame) == frame);
+  assert(convergenceTime(0) == 0);
+}
+
+void displacementPrecision() {
+  using Motion = ConvergenceMotion;
+  constexpr auto curve = Motion::smooth;
+  const double from = -11.4, to = 1.04;
+  assert(Motion::offset(-1, 0, 10, curve, from, to) == float(from / 1080. * 1.2));
+  assert(Motion::offset(10, 0, 10, curve, from, to) == float(to / 1080. * 1.2));
+  const double value = std::lerp(from, to, curve.sample(.4));
+  assert(Motion::offset(4, 0, 10, curve, from, to) == float(value / 1080. * 1.2));
+  assert(Motion::incoming(60)[3].y == float(450. / 1080. * 1.2));
+  assert(Motion::outgoing(60)[2].x == float(2000. / 1080. * 1.2));
 }
 
 void initialHighlight() {
@@ -107,6 +130,8 @@ int main() {
   glowTransfer();
   lutFiltering();
   clocks();
+  delayedControls();
+  displacementPrecision();
   initialHighlight();
   compare<false>(Sampler(137, 73), Sampler(61, 32), 27);
   compare<false>(Sampler(47, 83), Sampler(21, 37), 0);

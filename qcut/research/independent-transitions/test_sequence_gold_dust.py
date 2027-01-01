@@ -42,6 +42,24 @@ class GoldDustTests(MediaFixture):
         red = [int(frames[i, y, x, 0]) for i, y, x in sites]
         np.testing.assert_allclose(red, [175, 159, 212], atol=2)
 
+    def test_matte_edge_between_adjacent_rows(self):
+        self.plate(128)
+        self.render("seq-unit", n=59, width=48, height=48)
+        frames = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(59, 48, 48, 4)
+        # At 40/58 the top edge is just past the centre of row 12 in the expanded card.
+        np.testing.assert_allclose(frames[40, ..., :3].mean((0, 1)), (100, 13, 97), atol=2)
+
+    def test_luma_key_keeps_partial_coverage_at_the_cut(self):
+        self.plate(128)
+        blue = []
+        for red in (139, 140, 141):
+            left = (red, 205, 233, 255)
+            self.render("seq-unit", n=5, width=48, height=36, colors=(left, (0, 20, 200, 255)))
+            frames = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(5, 36, 48, 4)
+            blue.append(frames[2, ..., 2].mean())
+        # The middle swatch straddles the narrow transition of the bright pass.
+        np.testing.assert_allclose(blue, (167, 202, 232), atol=3)
+
     def test_plate_displaces_wipe(self):
         self.plate(0)
         dark = self.pixels()
@@ -49,6 +67,20 @@ class GoldDustTests(MediaFixture):
         bright = self.pixels()
         self.assertGreater(bright[24, ..., 0].mean() - dark[24, ..., 0].mean(), 80)
         self.assertLess(bright[24, ..., 2].mean() - dark[24, ..., 2].mean(), -35)
+
+    def test_transparent_plate_has_no_overlay_weight(self):
+        from PIL import Image
+
+        self.plate(0)
+        dark = self.pixels(96, 54)
+        Image.new("RGBA", (400, 400), (0, 0, 0, 0)).save(self.resource / "images" / "bW.png")
+        self.build(replace=True)
+        transparent = self.pixels(96, 54)
+        self.plate(128)
+        neutral = self.pixels(96, 54)
+        red = transparent[24, ..., 0].mean()
+        self.assertGreater(red - dark[24, ..., 0].mean(), 40)
+        self.assertAlmostEqual(red, neutral[24, ..., 0].mean(), delta=2)
 
     def test_transparency_and_tiny_canvases(self):
         self.plate(128)

@@ -20,6 +20,21 @@ float position(const Axis& axis, int index) {
   return axis.coordinates.at(sample.index) + sample.fraction;
 }
 
+void test_normalized_mirror() {
+  using Field = ae::Turbulence;
+  const Sampler frame(1920, 1080);
+  const auto uv = ae::RasterGrid(frame).seed(100, 843, false);
+  const float amount = .27f * 3 * 1080;
+  // The authored half-period shift rounds across a 1/256 texel boundary.
+  const float u = Field::mirrorDisplacement(uv.u, 110.25f, 44.125f, amount / 1920);
+  const float v = Field::mirrorDisplacement(uv.v, 122.5f, 106.0625f, amount / 1080);
+  assert(ae::plateCoordinate(u, 1920) == 41.91796875f);
+  assert(1080 - ae::plateCoordinate(v, 1080) == 859.2265625f);
+  assert(Field::mirrorDisplacement(.25f, 0, 0, 1) == .25f);
+  assert(Field::mirrorDisplacement(.75f, 255, 0, 1) == .75f);
+  assert(Field::mirrorDisplacement(.25f, 255, 0, 4) == .25f);
+}
+
 void test_texel_tie() {
   const Sampler frame(76, 16), field(19, 4);
   std::vector<std::uint8_t> source(frame.width * frame.height * 4);
@@ -41,8 +56,54 @@ void test_texel_tie() {
   assert(output[4 * (2 * frame.width + 7)] == 175);
 }
 
+void test_unsigned_octaves() {
+  using Field = ae::Turbulence;
+  const Sampler plane(32, 18);
+  Field field{1, 1.5f, 3.5f, .25f, true, 10, false, .02f};
+  auto constant = [](float, float, float, float) -> Field::Pair { return {.25f, .5f}; };
+  std::vector<std::uint8_t> bytes(4 * plane.width * plane.height);
+  // A constant gradient isolates the low-byte tie from hash and trig precision.
+  const auto i = 4 * (plane.width + 31);
+  field.displacement(plane, bytes, constant, true);
+  assert(bytes[i + 1] == 191 && bytes[i + 3] == 191);
+  field.accumulation = Field::Accumulation::Unit;
+  field.displacement(plane, bytes, constant, true);
+  assert(bytes[i + 1] == 190 && bytes[i + 3] == 190);
+}
+
+void test_particle_raster_origin() {
+  const ae::RasterGrid wide(Sampler(480, 270)), tall(Sampler(270, 480));
+  const Axis horizontal(480, 1280, 3.5f, 0, false, 1, 0, &wide);
+  const Axis vertical(270, 720, 3.5f, 0, true, 270.f / 480, 0, &wide);
+  const Axis offset(480, 1280, 3.5f, 0, true, 480.f / 270, .02f, &tall);
+  // These coordinates straddle opposite rounding boundaries before hashing.
+  assert(position(horizontal, 285) == -125.8247604370f);
+  assert(position(vertical, 117) == -71.1047668457f);
+  assert(position(offset, 120) == -127.1550369263f);
+}
+
+void test_particle_frequency_order() {
+  for (auto image : {Sampler(256, 144), Sampler(144, 256)}) {
+    const Sampler field(image.width / 4, image.height / 4);
+    const ae::Turbulence noise{1, 1.5f, 3.5f, .25f, true, 10, false, .02f};
+    std::vector<std::uint8_t> src(4 * image.width * image.height), dst(src.size()), scratch;
+    std::vector<std::uint8_t> separate(4 * field.width * field.height), folded(separate.size());
+    noise.displacement(field, separate);
+    noise.displacement(field, folded, ae::Turbulence::gradient, true);
+    assert(folded != separate);
+    noise.draw(image, src, dst, scratch, true);
+    assert(scratch == folded);
+    noise.draw(image, src, dst, scratch);
+    assert(scratch == separate);
+  }
+}
+
 int main() {
+  test_particle_raster_origin();
+  test_particle_frequency_order();
+  test_unsigned_octaves();
   test_texel_tie();
+  test_normalized_mirror();
   // Both axes use the same centered transform on an exact square grid.
   const Axis x(256, 720, 3.5f, 9, false, 1);
   const Axis y(256, 720, 3.5f, 9, true, 1);

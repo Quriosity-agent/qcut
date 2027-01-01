@@ -4,12 +4,16 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
 PROBE = r"""
 #include "ae-vat-panels.hpp"
+#ifdef QCUT_METAL_FXAA
+#include "ae-metal.hpp"
+#endif
 
 #include <cassert>
 #include <vector>
@@ -25,6 +29,16 @@ int main() {
       storeColor(a, (y*19+x)*4, {255.f*(x%2), 255.f*(y%2), 16.f*y, 255});
     }
   }
+#ifdef QCUT_METAL_FXAA
+  if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
+  Frame direct(a.size());
+  const ae::VatPanel tie[] = {{true, -1, -1, 0, 1, 1}, {false, -1, -1, 0, 1, 1}};
+  assert(!ae::metalVatPanels(image, a, b, direct, tie, 1));
+  for (size_t i = 3; i < b.size(); i += 4) b[i] = 255;
+  assert(ae::metalVatPanels(image, a, b, direct, tie, 1));
+  const auto lit = readColor(direct, (7*19 + 9)*4);
+  assert(lit[0] > 200 && lit[1] > 200 && lit[2] > 90 && lit[3] == 255);
+#endif
   ae::MediaArchive archive("ae-panel-test");
   ae::VatPanels panels;
   panels.read(archive);
@@ -62,20 +76,31 @@ def write_pack(root):
 
 class VatPanelTests(unittest.TestCase):
     def test_aligned_coverage_repeat_and_interpolation(self):
+        self.run_probe()
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_metal_material_depth_and_repeat(self):
+        self.run_probe("-DQCUT_METAL_FXAA", "-fobjc-arc", "-framework", "Metal",
+                       "-framework", "Foundation", Path(__file__).with_name("ae-fxaa-metal.mm"))
+
+    def run_probe(self, *flags):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_pack(root)
-            source = root / "probe.cpp"
+            source = root / ("probe.mm" if flags else "probe.cpp")
             binary = source.with_suffix("")
             source.write_text(PROBE)
             compiler = shlex.split(os.environ.get("CXX") or "c++")
             subprocess.run(
                 [*compiler, "-std=c++20", "-O2", "-I", str(Path(__file__).resolve().parent),
-                 str(source), "-lz", "-o", str(binary)],
+                 *flags, str(source), "-lz", "-o", str(binary)],
                 check=True, timeout=60,
             )
             env = dict(os.environ, QCUT_TRANSITION_MEDIA_ROOT=str(root))
-            subprocess.run([str(binary)], check=True, timeout=20, env=env)
+            result = subprocess.run([str(binary)], timeout=20, env=env)
+            if result.returncode == 77:
+                self.skipTest("Shared Metal textures unavailable")
+            result.check_returncode()
 
 
 if __name__ == "__main__":

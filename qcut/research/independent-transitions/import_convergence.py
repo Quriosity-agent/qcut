@@ -35,5 +35,6 @@ def write_convergence(stream, package, timing, *, line, write_texture, sequence_
         frames = sequence_frames(regular(f"image/{name}.png"))
         write_texture(stream, checked(frames, size, 1))
     for name in ("Dark", "Middle", "Light", "Highlight"):
-        frames = decode_video(regular(f"mp4/offset{name}.mp4"), False)
+        # Both color channels drive UV offsets, so a one-level tie moves entire particles.
+        frames = decode_video(regular(f"mp4/offset{name}.mp4"), False, flow_map=True)
         write_texture(stream, checked(frames, 500, 60))

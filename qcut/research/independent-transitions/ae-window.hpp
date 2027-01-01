@@ -1,12 +1,14 @@
 #pragma once
 
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "ae-blend.hpp"
 #include "ae-card-projection.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "ae-window-projection.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -18,6 +20,11 @@ struct WindowPlacement {
   bool inner = false, mirror = false, expanded = false;
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
   bool localPadding = false, halfOpen = false;
+  double horizontalFov = 0;
+  bool softKey = false, videoPlate = false, printSurface = false;
+  bool bottomUp = false, bottomTexture = false;
+  struct ParentCamera { float x, y, width, height; };
+  std::optional<ParentCamera> parentCamera = std::nullopt;
 
   Real rotation() const { return degrees * (std::numbers::pi_v<Real> / 180); }
 };
@@ -78,6 +85,71 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     });
     src = scratch;
   }
+#ifdef QCUT_METAL_AE_WINDOW
+  const bool tilted = projected && pose.halfOpen && !pose.mirror &&
+                      pose.anchorX == .5f && pose.anchorY == .5f;
+  if (tilted || (pose.horizontalFov > 0 && !projected && (!pose.mirror || pose.parentCamera))) {
+    const float aspect = w / h;
+    // Tilted cards use a 50 mm lens on a 36 mm gate.
+    const double halfGate = tilted ? .36 : std::tan(pose.horizontalFov * std::numbers::pi / 360);
+    const double distance = (double(size.width) / size.height) / halfGate;
+    ScreenPanel panel;
+    panel.view = {float(c * width / h), float(-s * width / h), 0, 0,
+                  float(s * height / h), float(c * height / h), 0, 0,
+                  0, 0, 1, 0, float((2 * cx - w) / h), float(1 - 2 * cy / h), -float(distance), 1};
+    float focal = distance;
+    if (tilted) {
+      const auto axes = panel::Rotation3D::euler(pose.pitch, -pose.yaw, -pose.degrees);
+      const float x = pose.width, y = pose.height;
+      panel.view[0] = axes.x.x * x * aspect;
+      panel.view[1] = axes.x.y * x * aspect;
+      panel.view[2] = axes.x.z * x * aspect;
+      panel.view[4] = axes.y.x * y;
+      panel.view[5] = axes.y.y * y;
+      panel.view[6] = axes.y.z * y;
+      const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+      focal = 1 / std::tan(fovy / 360 * std::numbers::pi_v<float>);
+    } else if (pose.parentCamera || pose.videoPlate) {
+      // The engine stores the vertical field of view in degrees before projection.
+      const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+      const float angle = fovy * std::numbers::pi / 360;
+      focal = std::cos(angle) / std::sin(angle);
+    }
+    if (pose.parentCamera) {
+      const auto& camera = *pose.parentCamera;
+      // Retain the half-angle quaternion rounding before applying the clip aspect.
+      const float half = pose.degrees * std::numbers::pi / 360;
+      const float z = std::sin(half), cosine = 1 - 2 * z * z, sine = 2 * z * std::cos(half);
+      panel.view[0] = camera.width * cosine * aspect;
+      panel.view[1] = -camera.width * sine * aspect;
+      panel.view[4] = camera.height * sine;
+      panel.view[5] = camera.height * cosine;
+      panel.view[12] = camera.x;
+      panel.view[13] = camera.y;
+    }
+    panel.projection = inversePanelProjection(focal, aspect);
+    const bool keyed = pose.softKey && pose.bottomTexture;
+    panel.localPadding = tilted || pose.localPadding || keyed;
+    panel.mirror = pose.mirror;
+    panel.bottomTexture = pose.bottomTexture;
+    PanelRenderer renderer;
+    if (tilted || pose.videoPlate || keyed) {
+      // Project and blend before RGBA8 quantization can erase fractional coverage.
+      panel.opacity = pose.opacity;
+      if (renderer.renderOver(size, src, dst, panel)) return;
+    } else {
+      panel.overlay = panel.full = 1;
+      std::vector<std::uint8_t> card(src.size());
+      const bool bottomUp = pose.printSurface || pose.bottomUp;
+      if (renderer.renderScreens(size, src, src, card, {&panel, 1}, bottomUp)) {
+        parallelPass(size, dst, [&](float, float, std::size_t index) {
+          return normal(readColor(dst, index), readColor(card, index), pose.opacity);
+        });
+        return;
+      }
+    }
+  }
+#endif
   // Rounding w * size to float can put an edge on pixel centers just outside the card.
   // Products in double keep every bit, so those centers stay outside these half-open cards.
   const bool exactExtent = pose.halfOpen && !pose.inner && pose.radius > 0 && pose.feather == 0 &&
@@ -125,6 +197,9 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
         (exactExtent && (std::abs(x - midX) > halfX || std::abs(y - midY) > halfY))) return back;
     const UV uv{float(u), float(v)};
     auto front = texture(size, src, uv);
+    // Soft mattes keep fractional alpha through the source-over operation.
+    // Rounding coverage to a whole byte here would discard a dim emissive edge.
+    if (pose.softKey || pose.videoPlate) return normal(back, rgba8::texel(front), pose.opacity);
     // Approximate the texture unit's central rounding bias before the blend.
     for (float& value : front) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
     return normal(back, front, pose.opacity);

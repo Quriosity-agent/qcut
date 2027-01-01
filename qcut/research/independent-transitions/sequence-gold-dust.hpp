@@ -5,9 +5,12 @@
 #include "ae-blend.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-inputs.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-print-grain.hpp"
+#include "ae-shutter-projection.hpp"
 #include "ae-turbulence.hpp"
+#include <numbers>
 
 namespace qcut::transitions {
 
@@ -16,7 +19,7 @@ class GoldDust {
   using Texture = ae::MediaArchive::Texture;
   ae::DeepGlow glow_;
   Buffer work_, layer_, reduced_, filtered_, map_;
-  std::vector<float> noise_;
+  std::vector<float> noise_, projected_;
   std::size_t noiseWidth_ = 0;
 
   using Curve = ae::Track<1>;
@@ -163,20 +166,44 @@ class GoldDust {
     });
   }
 
-  void prepareNoise(const Sampler& image, std::size_t pixels) {
+#ifdef QCUT_METAL_AE_MOTION
+  void preparePlate(const Sampler& image, const Texture& atlas) {
+    projected_.clear();
+    if (!AEInputs::opaque(atlas.pixels)) return;
+    // The plate is static. Preserve the four fractional bits of the red sample
+    // until overlay, as a one-level difference redirects the displacement.
+    ae::ShutterProjection camera;
+    constexpr double horizontalFov = 39.6;
+    const float distance = camera.setLens(image, image, horizontalFov);
+    // The horizontal focal length is independent of the vertical aspect correction.
+    const float horizontalFocal = float(1. / std::tan(horizontalFov * std::numbers::pi / 360));
+    camera.projection[0] = 1.f / horizontalFocal;
+    constexpr float scale = 136.f / 135;
+    camera.frames[0] = {
+        {scale * (float(image.width) / image.height), 0, 0, 0},
+        {0, scale, 0, 0}, {0, 0, -distance, 1}};
+    projected_.resize(image.width * image.height);
+    if (!camera.metalRed(atlas.size, atlas.pixels, image, projected_)) projected_.clear();
+  }
+#endif
+
+  void prepareFields(const Sampler& image, const Texture& atlas, std::size_t pixels) {
     if (noiseWidth_ == image.width && noise_.size() == pixels) return;
     noise_.resize(pixels);
     noiseWidth_ = image.width;
-    constexpr float power = 2 / .21f;
+    constexpr ae::ParticleGrain grain{.21f};
 #ifdef QCUT_METAL_AE_MOTION
-    if (ae::metalParticleGrain(image, noise_, power)) return;
+    preparePlate(image, atlas);
+    if (ae::metalParticleGrain(image, noise_, grain)) return;
+#else
+    (void)atlas;
 #endif
     ae::parallelRows<4096>(image, [&](std::size_t begin, std::size_t end) {
       for (auto row = begin; row < end; ++row) {
         for (std::size_t column = 0; column < image.width; ++column) {
           const float x = column + .5f, y = row + .5f;
-          const float u = x / image.height, v = 1 - y / image.height;
-          noise_[row * image.width + column] = ae::PrintGrain::particle(u, v, power);
+          const float u = x / image.width, v = (image.height - y) / image.height;
+          noise_[row * image.width + column] = ae::PrintGrain::PlateGrain(image, u, v).particle(grain);
         }
       }
     });
@@ -184,34 +211,63 @@ class GoldDust {
 
   void displacement(const Sampler& image, const Texture& atlas, Pixels a, double t) {
     const auto pixels = image.width * image.height;
-    prepareNoise(image, pixels);
+    prepareFields(image, atlas, pixels);
     const float gain = std::exp2(value(exposure, t) / 2.2f);
     const float strength = value(opacity, t) / 100;
+    const float inverseOpacity = 1 / std::max(strength, 1e-5f);
     map_.resize(pixels * 4);
     ae::parallelPass(image, map_, [&](float x, float y, std::size_t i) {
       const float c = std::nearbyint(a[i] * gain);
-      const float grain = std::min(c, 255 - c) * noise_[i / 4];
-      const float base = std::clamp(std::nearbyint(c + grain), 0.f, 255.f);
+      const float grey = c / 255, grain = noise_[i / 4];
+      const float grainColor = grey < .5f ? grey * (1 + grain) : 1 - (1 - grey) * (1 - grain);
+      const float base = std::clamp(rgba8::toByte(grainColor), 0.f, 255.f);
       const float u = .5f + (x / image.width - .5f) * 135 / 136;
       const float v = .5f + (y / image.height - .5f) * 135 / 136;
-      const auto plate = sequence::sample(atlas.size, atlas.pixels, u, v);
+      const auto plate = projected_.empty() ? sequence::sample(atlas.size, atlas.pixels, u, v)
+                                            : Color{255 * projected_[i / 4], 0, 0, 255};
+      if (a[i + 3] == 255 && plate[3] == 255) {
+        // The plate is premultiplied before overlay. Cancelling its opacity
+        // algebraically changes half-byte ties in the displacement texture.
+        const float back = base / 255;
+        const float front = (plate[0] / 255 * strength) * inverseOpacity;
+        const float lit = back <= .5f ? 2 * back * front : 1 - 2 * (1 - back) * (1 - front);
+        return Color{rgba8::toByte(rgba8::mix(back, lit, strength)), 0, 0, 255};
+      }
       return ae::composite({base, 0, 0, float(a[i + 3])}, plate, strength, ae::BlendMode::Overlay);
     });
   }
 
   void particles(const Sampler& image, Pixels a, Output out, double t, bool bright) {
-    const float cutoff = value(bright ? black : white, t);
+    const float low = bright ? value(black, t) / 255 : 0;
+    const float high = bright ? 1 : value(white, t) / 255;
     const float y0 = value(bright ? brightY : darkY, t) / 1080;
     const float scale = value(bright ? brightScale : darkScale, t) / 100;
     const float alpha = bright ? 1 : value(fade, t) / 100;
+    // Axis-aligned form of the two expanded shutter triangles. A tiny shift
+    // here can decide coverage of a whole row before the particle scatter.
+    constexpr float seam = 1e-5f;
+    const float inverseHeight = 1.f / image.height;
+    const float invX = 1 / (float(image.width) / image.height + seam / 20);
+    const float invY = 1 / (scale + seam / 20);
+    const float diagonal = (invX + invY) * (seam / 4);
     ae::parallelPass(image, layer_, [&](float x, float y, std::size_t i) {
-      const float v = .5f + (y / image.height - y0) / scale;
-      if (v < 0 || v > 1) return Color{};
+      const float dx = (x - .5f * image.width) * inverseHeight;
+      const float dy = y * inverseHeight - y0;
+      const float bias = dx * invX - dy * invY <= diagonal ? seam / 4 : -seam / 4;
+      const float u = .5f + (dx - bias) * invX;
+      const float v = .5f + (dy + bias) * invY;
+      if (v < 0 || v > 1 || u < 0 || u > 1) return Color{};
       auto c = readColor(a, i);
-      const float luma = (.3f * c[0] + .588235f * c[1] + .111765f * c[2]) * 255 / std::max(1.f, c[3]);
-      if (luma > 255.00255f || luma <= 0 || bright != (luma > cutoff)) return Color{};
-      const float mask = sequence::sampleXY(image, a, x, v * image.height)[3] / 255;
-      for (int k = 0; k < 3; ++k) c[k] = std::min(255.f, c[k] * 255 / std::max(1.f, c[3]));
+      const float invAlpha = 1 / std::max(.0255f, c[3]);
+      const float luma = .3f * (c[0] * invAlpha) + (150.f / 255) * (c[1] * invAlpha) +
+                         (28.5f / 255) * (c[2] * invAlpha);
+      // Even the hardest luma key has a normalized 1e-5 transition on both edges.
+      const auto edge = [&](float field) { return std::clamp((luma - field) * 1e5f, 0.f, 1.f); };
+      const float key = edge(low) * (1 - edge(high));
+      if (key <= 0) return Color{};
+      const float mask = sequence::sample(image, a, u, v)[3] / 255;
+      for (int k = 0; k < 3; ++k) c[k] = std::min(255.f, c[k] * invAlpha * key * 255);
+      c[3] *= key;
       for (float& channel : c) channel *= alpha * mask;
       return c;
     });
@@ -225,8 +281,10 @@ class GoldDust {
       return sequence::toBytes(sequence::sampleXY(image, layer_, x, sample));
     });
     const float size = value(bright ? brightSize : darkSize, t);
-    ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0};
-    turbulence.draw(image, work_, layer_, reduced_);
+    ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0,
+                              ae::Turbulence::Accumulation::Unit,
+                              bright ? ae::Turbulence::WarpOrigin::Bottom : ae::Turbulence::WarpOrigin::Top};
+    turbulence.draw(image, work_, layer_, reduced_, true);
     glow_.apply(image, layer_, work_, value(bright ? brightGlow : darkGlow, t), .1f, .22f, 360, true);
     const Warmth warm(value(shadows, t));
     const Brightness lift(value(highlights, t));

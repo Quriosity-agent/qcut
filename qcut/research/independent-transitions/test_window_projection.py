@@ -10,6 +10,7 @@ import unittest
 PROBE = r"""
 #import <Metal/Metal.h>
 #include "window-effect.hpp"
+#include "ae-window.hpp"
 #include "ae-comic-sheet.hpp"
 #include <cassert>
 
@@ -31,6 +32,45 @@ void check(int w, int h, int expected, int tolerance) {
   assert(out != saved);
   effect.render(a, b, out, .9);
   assert(out == saved);
+}
+
+void tiltedCard() {
+  constexpr int w = 1920, h = 1080;
+  const Sampler image(w, h);
+  std::vector<std::uint8_t> front(4 * w * h, 255), back(front.size()), scratch;
+  ae::WindowPose pose;
+  pose.halfOpen = pose.inner = true;
+  pose.width = pose.height = .915165663f;
+  pose.yaw = -13.465518f;
+  ae::renderWindow(image, front, back, pose, scratch);
+  const auto alpha = [&](int x, int y) { return back[4 * (y * w + x) + 3]; };
+  // The leading and trailing edges move in opposite directions under yaw.
+  assert(alpha(975, 46) == 255 && alpha(975, 45) == 0);
+  assert(alpha(1606, 74) == 0 && alpha(1606, 75) == 255);
+  assert(alpha(1606, 1005) == 0 && alpha(1606, 1004) == 255);
+}
+
+void fractionalCoverage(bool keyed) {
+  constexpr int w = 65, h = 65, center = 4 * (w * (h / 2) + w / 2);
+  const Sampler image(w, h);
+  std::vector<std::uint8_t> front(4 * w * h), back(front.size()), scratch;
+  for (std::size_t i = 0; i < back.size(); i += 4) back[i] = back[i + 3] = 255;
+  // The sampler sees 1/4 byte of alpha from the neighbouring texel.
+  front[center + 1] = 12;
+  front[center - 4 + 3] = 1;
+  ae::WindowPose pose;
+  pose.cx += .25f / w;
+  pose.horizontalFov = 39.6;
+  pose.videoPlate = !keyed;
+  pose.softKey = pose.bottomTexture = keyed;
+  ae::renderWindow(image, front, back, pose, scratch);
+  assert(back[center] == 255 && back[center + 1] == 9 && back[center + 3] == 255);
+  assert(back[0] == 255 && back[3] == 255);
+
+  front[center - 4 + 3] = 0;
+  std::fill(back.begin(), back.end(), 0);
+  ae::renderWindow(image, front, back, pose, scratch);
+  assert(back[center + 1] == 0 && back[center + 3] == 0);
 }
 
 void screens() {
@@ -84,6 +124,18 @@ void screens() {
   assert(out[4 * (32 * w + 44)] == 255);
   draw();
   assert(out == saved);
+  // Negative UVs inside the expanded quad should still mirror. A miss keeps the backing layer.
+  auto narrow = card;
+  narrow.view[0] = .05f;
+  narrow.view[2] = 0;
+  narrow.mirror = 1;
+  for (unsigned padding : {0u, 1u}) {
+    narrow.localPadding = padding;
+    std::array panels{back, narrow};
+    assert(renderer.renderScreens(image, red, blue, out, panels));
+    assert(at(0, 32) == 0 && at(64, 32) == 0 && out[4 * 32 * w] == 255);
+    assert(at(27, 32) == 255 && at(32, 32) == 255 && at(37, 32) == 255);
+  }
   card.full = 1;
   card.reveal = .75f;
   draw();
@@ -134,6 +186,9 @@ int main() {
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
   filmEdges();
   comicPanels();
+  tiltedCard();
+  fractionalCoverage(false);
+  fractionalCoverage(true);
   screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);

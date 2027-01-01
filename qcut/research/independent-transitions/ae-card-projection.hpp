@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-panel-rotation.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions::ae {
@@ -20,6 +21,10 @@ class CardProjection {
   float focal_;
 
  public:
+  CardProjection(const panel::Rotation3D& axes, float focal)
+      : rightX_(axes.x.x), rightY_(-axes.x.y), rightZ_(-axes.x.z),
+        downX_(-axes.y.x), downY_(axes.y.y), downZ_(axes.y.z), focal_(focal) {}
+
   CardProjection(float cosine, float sine, float yaw, float pitch, float focal, float localPitch = 0)
       : focal_(focal) {
     const float cp = std::cos(pitch), sp = std::sin(pitch);
@@ -37,6 +42,13 @@ class CardProjection {
       downY_ = c * y + d * (rightZ_ * x - rightX_ * z);
       downZ_ = c * z + d * (rightX_ * y - rightY_ * x);
     }
+  }
+
+  // CPU intersection uses screen-down Y and positive depth. The camera looks down -Z.
+  void cameraAxes(float width, float height, std::array<float, 4>& right,
+                  std::array<float, 4>& up) const {
+    right = {rightX_ * width, -rightY_ * width, -rightZ_ * width, 0};
+    up = {-downX_ * height, downY_ * height, downZ_ * height, 0};
   }
 
   // x,y are offsets from the optical center. dx,dy are offsets from the card pivot.

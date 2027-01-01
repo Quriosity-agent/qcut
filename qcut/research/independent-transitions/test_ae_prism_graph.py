@@ -42,6 +42,15 @@ class PrismGraphTests(MediaFixture):
         self.assertEqual(tuple(result[0, 0]), (134, 153, 177, 255))
         self.assertFalse(result[1:].any())
 
+    def test_cut_keeps_fractional_coverage_just_above_black(self):
+        plate = np.full((3, 4, 4), 255, np.uint8)
+        for row, gray in enumerate((99, 100, 101)):
+            plate[row, :, :3] = gray
+        result = self.sample(plate, "luma-cut", black=100 - 255 * .000005)
+        np.testing.assert_array_equal(result[0], plate[0])
+        np.testing.assert_allclose(result[1, 0], (50, 50, 50, 128), atol=2)
+        self.assertFalse(result[2].any())
+
     def test_prism_resolves_filtered_half_steps_in_normalized_space(self):
         for base, stripe, expected in ((0, 19, 2), (255, 236, 253)):
             with self.subTest(base=base):

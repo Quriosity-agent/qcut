@@ -39,6 +39,24 @@ class ShutterCardTests(MediaFixture):
             with self.subTest(size=(w, h)):
                 self.assertTrue(np.all(self.frames(graph, w, h)[1:-1] == B))
 
+    def test_legacy_shutter_trim_only_retimes_the_original_graph(self):
+        graph = [dict(id="step0", op="negative", inputs=["A"])]
+        for i in range(1, 8):
+            graph.append(dict(id=f"step{i}", op="negative", inputs=[f"step{i-1}"]))
+        graph[-1]["start"] = .466665
+        name = "ae-pop-card"
+        version = "4ba1f59ec0e81436180cf8b061e26ab6"
+
+        def midpoint(digest, trim):
+            self.recipe.update(id=name, packageHash=digest, graph=graph, seconds=.933333, trim=trim)
+            self.build(replace=True)
+            return self.render(preset=name, n=16)[8]
+
+        expected = midpoint(version, .00001)
+        self.assertEqual(midpoint(version, 0), expected)
+        self.assertNotEqual(midpoint("a" * 32, 0), expected)
+        self.assertNotEqual(midpoint(version, .000001), expected)
+
     def test_rounded_edges_before_projection(self):
         frames = self.frames([shutter(radius=.1, yaw=[[.25, 0, "hold"], [.5, 180]])])
         self.assertTrue(np.all(frames[1:-1, 15, 25] == B))

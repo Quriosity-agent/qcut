@@ -208,11 +208,23 @@ describe("timeline layout across preview and export", () => {
 	});
 
 	it.each([
-		"camera-tile-rise",
-		"camera-space-collage",
-		"camera-screen-spin",
-		"page-turn",
-	])("restores the %s layout from the saved transition ID", async (presetId) => {
+		{ presetId: "camera-tile-rise" },
+		{ presetId: "camera-space-collage" },
+		{ presetId: "camera-screen-spin" },
+		{ presetId: "page-turn" },
+		{
+			presetId: "camera-screen-spin",
+			layout: {
+				layoutDraws: Array.from({ length: 96 }, (_, i) => i / 96),
+				tweenClock: "1:1",
+			},
+		},
+		{ presetId: "camera-tunnel", layout: { tweenClock: "1:2" } },
+		{ presetId: "camera-tile-rise", layout: { layoutSeed: 0 } },
+	])("restores $presetId across preview and export (case $index)", async ({
+		presetId,
+		layout,
+	}) => {
 		const preset = INDEPENDENT_TRANSITIONS.find(({ id }) => id === presetId);
 		if (!preset) throw new Error("Missing independent preset");
 		const renderTimeline = vi.fn(
@@ -232,6 +244,7 @@ describe("timeline layout across preview and export", () => {
 		const clip = tracks[0].transitions?.[0];
 		if (!clip) throw new Error("Missing fixture");
 		clip.presetId = preset.nativeId;
+		if (layout) clip.cameraLayout = layout;
 
 		function preview({ tracks }: { tracks: TimelineTrack[] }) {
 			const candidate = resolveJianyingTimelinePreviewCandidate({
@@ -243,13 +256,14 @@ describe("timeline layout across preview and export", () => {
 				resolveMediaPath: ({ mediaItem }) => mediaItem.name,
 			});
 			if (!candidate) throw new Error("Missing preview");
-			return candidate.request;
+			return candidate;
 		}
 
 		const saved = JSON.stringify(tracks);
-		const before = preview({ tracks });
+		const original = preview({ tracks });
+		const before = original.request;
 		const restored: TimelineTrack[] = JSON.parse(saved);
-		const reopened = preview({ tracks: restored });
+		const reopened = preview({ tracks: restored }).request;
 		const { jianyingTransitions } = partitionJianyingTransitions({
 			transitions: extractVideoTransitions({
 				tracks: restored,
@@ -268,7 +282,21 @@ describe("timeline layout across preview and export", () => {
 		const exported = renderTimeline.mock.calls[0][0].transitions[0];
 		expect(exported.presetId).toBe(preset.nativeId);
 		clip.id = "transition-copy";
-		const copy = preview({ tracks });
+		const copy = preview({ tracks }).request;
+		if (layout) {
+			for (const request of [before, reopened, exported, copy]) {
+				expect(request).toMatchObject(layout);
+				if (!("layoutSeed" in layout))
+					expect(request).not.toHaveProperty("layoutSeed");
+			}
+			const cut = restored[0].transitions?.[0];
+			if (!cut) throw new Error("Missing restored cut");
+			cut.cameraLayout = undefined;
+			expect(preview({ tracks: restored }).cacheKey).not.toBe(
+				original.cacheKey
+			);
+			return;
+		}
 
 		if (presetId === "page-turn") {
 			for (const request of [before, reopened, exported, copy]) {

@@ -1,3 +1,4 @@
+import type { TransitionCameraLayout } from "@qcut/editor-core";
 import type {
 	JianyingTransitionId,
 	JianyingTransitionRuntimeKind,
@@ -102,8 +103,7 @@ export interface JianyingTimelinePreviewSource {
 	reverse: boolean;
 }
 
-export interface JianyingTimelinePreviewRequest {
-	layoutSeed?: number;
+export interface JianyingTimelinePreviewRequest extends TransitionCameraLayout {
 	presetId: string;
 	packageHash: string;
 	inputA: JianyingTimelinePreviewSource;
@@ -114,8 +114,7 @@ export interface JianyingTimelinePreviewRequest {
 	height: number;
 }
 
-export interface JianyingTimelineTransitionSpec {
-	layoutSeed?: number;
+export interface JianyingTimelineTransitionSpec extends TransitionCameraLayout {
 	presetId: string;
 	packageHash?: string;
 	cutTime: number;

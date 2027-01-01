@@ -1,3 +1,4 @@
+import { referenceRevision } from "./reference-bridge.js";
 import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -161,6 +162,7 @@ function buildPreviewCacheKey({
 				version: PREVIEW_CACHE_VERSION,
 				presetId,
 				packageHash,
+				reference: referenceRevision({ presetId, packageHash }),
 				independentPreset: mediaPreviewKey({
 					id: resolveIndependentTimelinePreset({
 						presetId,

@@ -1,5 +1,6 @@
 """Independent axis motion, glow, and transparent handoffs in the AE graph."""
 
+import json
 import subprocess
 import unittest
 
@@ -33,6 +34,40 @@ class StretchShutterTests(MediaFixture):
         pixel = self.render_pair(stripe, stripe)[3, 48, 146]
         self.assertEqual(pixel[3], 0)
         self.assertGreater(pixel[2], 0)
+
+    def test_calendar_crossfade_restores_only_the_legacy_incoming_glow(self):
+        from PIL import Image
+        from import_ae_media import CATALOG
+
+        preset = "ae-calendar-jump"
+        recipes = json.loads(CATALOG.read_text(encoding="utf8"))
+        self.recipe = next(entry for entry in recipes if entry["id"] == preset)
+        version = self.recipe["packageHash"]
+        black = np.full((1, 64, 4), (0, 0, 0, 255), np.uint8)
+        gray = np.full_like(black, (153, 153, 153, 255))
+
+        def run():
+            package = self.root / self.recipe["resourceId"] / self.recipe["packageHash"]
+            seq = package / "AmazingFeature" / "resource" / "seq" / "xlz"
+            seq.mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (4, 4)).save(seq / "sheet.png")
+            self.build(replace=True)
+            return self.render_frames(black, gray, preset=preset, n=49)
+
+        restored = run()
+        self.recipe["packageHash"] = "a" * 32
+        plain = run()
+        np.testing.assert_array_equal(restored[:33], plain[:33])
+        np.testing.assert_array_equal(restored[41:], plain[41:])
+        # A reflected kernel preserves a flat field even when taller than the image.
+        self.assertGreater(int(restored[34, 0, 0, 0]), int(plain[34, 0, 0, 0]) + 5)
+        self.assertEqual(int(restored[34, 0, 0, 0]), int(restored[34, 0, 32, 0]))
+        np.testing.assert_array_equal(restored[..., 3], plain[..., 3])
+
+        self.recipe["packageHash"] = version
+        clear = next(node for node in self.recipe["graph"] if node["id"] == "clear")
+        clear["inputs"] = ["B", "A"]
+        np.testing.assert_array_equal(run(), plain)
 
     def test_stretch_one_axis(self):
         self.recipe["graph"] = [dict(id="stretch", op="stretch-shutter", scaleX=2)]

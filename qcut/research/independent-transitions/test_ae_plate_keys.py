@@ -39,6 +39,39 @@ class PlateKeyTests(MediaFixture):
         self.assertEqual(self.apply("soft-key", intensity=0), (*A[:3], 180))
         self.assertEqual(self.apply("soft-key", intensity=1), (*A[:3], 67))
 
+    def test_soft_key_normalizes_opposite_sobel_taps_before_thresholding(self):
+        self.recipe["graph"] = [dict(id="result", op="soft-key", intensity=0)]
+        self.build()
+        source = np.full((1080, 1080, 4), 255, np.uint8)
+        # At 1.5 texels, these two stencils have the same squared Sobel
+        # magnitude in byte space. Normalized taps put only the first above .9.
+        a = source[10:15, 10:15, :3]
+        a[:2, :2] = [[139], [140]]
+        a[:2, 2] = 225
+        a[2, :2] = [[229], [230]]
+        b = source[10:15, 20:25, :3]
+        b[:2, :2] = [[172], [173]]
+        b[2, :2] = 198
+        b[3:, :2] = 213
+        a[2, 2] = b[2, 2] = 48
+        output = self.render_frames(source, source, n=3)
+        self.assertEqual(output[1, 12, 12, 3], 24)
+        self.assertEqual(output[1, 12, 22, 3], 48)
+
+    def test_scaled_soft_key_blends_before_quantizing_coverage(self):
+        self.recipe["graph"] = [
+            dict(id="key", op="soft-key", inputs=["B"], intensity=1),
+            dict(id="over", op="window", inputs=["A", "key"], pose=dict(width=2)),
+        ]
+        self.build()
+        base = np.full((2, 4, 4), (0, 0, 0, 255), np.uint8)
+        source = base.copy()
+        source[:, 0, 0] = 3
+        # The first output texel sees 1/4 of a red texel with alpha 1/255.
+        result = self.render_frames(base, source, n=3)
+        np.testing.assert_array_equal(result[1, 0, :, 0], [1, 0, 0, 0])
+        np.testing.assert_array_equal(result[1, :, :, 3], 255)
+
     def test_vignette_corner_follows_exposure(self):
         fields = dict(tint=[0, 0, 1], midpoint=.5, rounding=.2)
         self.assertEqual(self.apply("vignette", amount=0, **fields), A)

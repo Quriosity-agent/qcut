@@ -377,6 +377,7 @@ export interface TimelineStore {
 		presetId: string;
 		engine?: ClipTransition["engine"];
 		packageHash?: ClipTransition["packageHash"];
+		cameraLayout?: ClipTransition["cameraLayout"];
 		type: ClipTransition["type"];
 		duration: number;
 		direction?: ClipTransition["direction"];

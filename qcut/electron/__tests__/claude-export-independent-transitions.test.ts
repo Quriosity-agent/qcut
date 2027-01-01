@@ -167,6 +167,35 @@ afterEach(() => {
 });
 
 describe("Native editor export transition routing", () => {
+	it("validates recorded flash draws against the export window and clock", () => {
+		const preset = INDEPENDENT_TRANSITIONS.find(
+			({ id }) => id === "camera-flash-fall"
+		);
+		if (!preset) throw new Error("Missing flash preset");
+		const cameraLayout = {
+			tweenClock: "2:2,3:350",
+			layoutDraws: Array.from({ length: 47 }, () => 0.25),
+		};
+		const input = project({
+			cuts: [
+				{
+					...local,
+					presetId: preset.nativeId,
+					packageHash: preset.packageHash,
+					cameraLayout,
+				},
+			],
+		});
+		expect(
+			collectVideoTransitions({ ...input, exportFps: 60 })[0].cameraLayout
+		).toEqual(cameraLayout);
+		expect(() => collectVideoTransitions(input)).toThrow(/draws/);
+		cameraLayout.layoutDraws.pop();
+		expect(() => collectVideoTransitions({ ...input, exportFps: 60 })).toThrow(
+			/expected 47/
+		);
+	});
+
 	it.each([
 		{ timelineFps: 60, exportFps: 30, portable: true },
 		{ timelineFps: 30, exportFps: 60, portable: false },
@@ -299,6 +328,60 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 		beforeAll(async () => {
 			await prepareIndependentRuntime();
 		}, 180_000);
+
+		it("renders saved camera draws and a cut-seeded layout without the private runtime", async () => {
+			const preset = INDEPENDENT_TRANSITIONS.find(
+				({ id }) => id === "camera-screen-spin"
+			);
+			if (!preset) throw new Error("Missing camera preset");
+			const base = {
+				...local,
+				presetId: preset.nativeId,
+				packageHash: preset.packageHash,
+			};
+			const cameraLayout = {
+				tweenClock: "1:1",
+				layoutDraws: Array.from({ length: 96 }, (_, i) => i / 96),
+			};
+			const { job, outputPath } = await renderCuts({
+				cuts: [
+					{ ...base, id: "captured", cameraLayout },
+					{ ...base, id: "transition-copy" },
+				],
+			});
+			expect(job?.status, job?.error).toBe("completed");
+			expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+			const [call] = vi.mocked(renderJianyingTimelineTransitions).mock.calls;
+			expect(call[0].request.transitions).toEqual([
+				{
+					presetId: preset.nativeId,
+					packageHash: preset.packageHash,
+					cutTime: 1,
+					duration: base.duration,
+					...cameraLayout,
+				},
+				{
+					presetId: preset.nativeId,
+					packageHash: preset.packageHash,
+					cutTime: 2,
+					duration: base.duration,
+					layoutSeed: 2726738716,
+				},
+			]);
+			const frames = run({
+				args: [
+					"-i",
+					outputPath,
+					"-an",
+					"-pix_fmt",
+					"rgb24",
+					"-f",
+					"rawvideo",
+					"-",
+				],
+			});
+			expect(frames.length).toBe(width * height * 3 * fps * 3);
+		}, 60000);
 
 		it("renders even and odd left slides once, leaving a customized slide in the FFmpeg graph with sound", async () => {
 			const { job, outputPath } = await renderCuts({

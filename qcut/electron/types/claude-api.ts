@@ -1,5 +1,8 @@
 /** Shared type definitions for Claude Code Integration API. */
-import type { ClipTransitionTuningKeyframes } from "@qcut/editor-core";
+import type {
+	ClipTransitionTuningKeyframes,
+	TransitionCameraLayout,
+} from "@qcut/editor-core";
 import type { JianyingTextRuntimeReference } from "../jianying-text-runtime/jianying-text-runtime-contract.js";
 import type { StickerLabRestrictedMediaMetadata } from "./sticker-lab-media-metadata.js";
 import type {
@@ -158,6 +161,7 @@ export interface ClaudeTransition {
 	presetId: string;
 	engine?: "qcut" | "jianying-local";
 	packageHash?: string;
+	cameraLayout?: TransitionCameraLayout;
 	type: string;
 	duration: number;
 	direction?: "left" | "right" | "up" | "down";

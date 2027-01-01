@@ -55,18 +55,23 @@ class BezierPatch {
     }
 
     // A folded patch can cover a pixel multiple times. Keep draw order within each strip.
-    const auto sample = [&](float u, float v) { return image.sample(source, u, v); };
-    const auto drawRows = [&](int begin, int end) {
+    const auto sample = [&](float u, float v) {
+      return strips == 2 ? samplePlate(image, source, {u, v}) : image.sample(source, u, v);
+    };
+    const auto drawRows = [&]<MeshRaster rule>(int begin, int end) {
       for (int j = 1; j <= cells; ++j) {
         const auto& previous = grid[j - 1];
         const auto& row = grid[j];
         for (int i = 1; i <= cells; ++i) {
-          rasterTriangle(image, out, previous[i - 1], previous[i], row[i - 1], sample, begin, end);
-          rasterTriangle(image, out, previous[i], row[i], row[i - 1], sample, begin, end);
+          rasterTriangle<rule>(image, out, previous[i - 1], previous[i], row[i - 1], sample, begin, end);
+          rasterTriangle<rule>(image, out, previous[i], row[i], row[i - 1], sample, begin, end);
         }
       }
     };
-    parallelRows<32768>(image, drawRows);
+    parallelRows<32768>(image, [&](int begin, int end) {
+      if (strips == 2) return drawRows.template operator()<MeshRaster::SnappedTopLeft>(begin, end);
+      drawRows.template operator()<MeshRaster::ExactUV>(begin, end);
+    });
   }
 };
 

@@ -64,12 +64,12 @@ class HaloGlow {
   }
 
   static void spread(const Sampler& plane, const Plane& input, Plane& output, bool across,
-                     float radius) {
+                     float radius, bool reflect) {
     const int span = int(across ? plane.width : plane.height);
     const auto stride = across ? 1 : plane.width;
-    // Zero outside the frame, keeping the full kernel weight at the boundary.
     output.resize(input.size());
-    const float pitch = std::max(1.f, radius * 1.4f / 25);
+    const float maxTaps = reflect ? 30.f : 25.f;
+    const float pitch = std::max(1.f, radius * 1.4f / maxTaps);
     // The native blue streak is emissive and extends beyond the coverage kernel.
     const Color width{radius, 1.2f * radius, 1.4f * radius, radius};
     std::vector<Color> taps(1, Color{1, 1, 1, 1});
@@ -87,14 +87,22 @@ class HaloGlow {
       }
     }
     const int reach = int(taps.size()) - 1;
+    // Reflect about the outer texel edge, including repeated folds on narrow planes.
+    std::vector<int> texels(span + 2 * reach);
+    for (int pos = -reach; pos < span + reach; ++pos) {
+      const int folded = (pos < 0 ? -pos - 1 : pos) % (2 * span);
+      texels[pos + reach] = std::min(folded, 2 * span - folded - 1);
+    }
     parallelRows<8192>(plane, [&](std::size_t begin, std::size_t end) {
       for (auto y = begin; y < end; ++y)
         for (std::size_t x = 0; x < plane.width; ++x) {
           const int at = int(across ? x : y);
           const auto i = y * plane.width + x;
           Color sum{};
-          for (int pos = std::max(0, at - reach); pos <= std::min(span - 1, at + reach); ++pos) {
-            const auto& pixel = input[i - at * stride + pos * stride];
+          const int start = reflect ? at - reach : std::max(0, at - reach);
+          const int endTap = reflect ? at + reach : std::min(span - 1, at + reach);
+          for (int pos = start; pos <= endTap; ++pos) {
+            const auto& pixel = input[i - at * stride + texels[pos + reach] * stride];
             const auto& w = taps[std::abs(pos - at)];
             for (int c = 0; c < 4; ++c) sum[c] += w[c] * pixel[c];
           }
@@ -105,7 +113,7 @@ class HaloGlow {
 
  public:
   void draw(const Sampler& image, Pixels input, Output output, float amount, float threshold,
-            float width, float exposure) {
+            float width, float exposure, bool reflect = false) {
     if (amount <= 0 && exposure <= 0) {
       std::copy(input.begin(), input.end(), output.begin());
       return;
@@ -125,8 +133,8 @@ class HaloGlow {
             bright_[y * w + x] = c;
           }
       });
-      spread(plane, bright_, spread_, true, w * width);
-      spread(plane, spread_, halo_, false, w * width);
+      spread(plane, bright_, spread_, true, w * width, reflect);
+      spread(plane, spread_, halo_, false, w * width, reflect);
       parallelPass(image, output, [&](float x, float y, std::size_t i) {
         auto color = readColor(input, i);
         const auto light = sample(halo_, plane, x * w / image.width - .5f,

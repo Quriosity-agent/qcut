@@ -4,6 +4,7 @@
 #include "ae-peel-mesh.hpp"
 #include "ae-triangle.hpp"
 #include "sequence-pipeline.hpp"
+#include <optional>
 
 namespace qcut::transitions {
 
@@ -14,6 +15,7 @@ class Peel {
   std::vector<float> depth_;
   Buffer sheet_, mask_, temp_;
   ae::MediaArchive::Texture shadowMask_;
+  std::optional<ae::MediaArchive::Texture> normalMap_;
   static constexpr float camera = .56367898f;
   static constexpr float near = .01f;
   static constexpr ae::DropShadow shadow{30, 45, 60, .6f};
@@ -21,7 +23,9 @@ class Peel {
   static Vertex lerp(Vertex a, Vertex b, float p) {
     return {std::lerp(a.x, b.x, p), std::lerp(a.y, b.y, p), std::lerp(a.z, b.z, p),
             std::lerp(a.nx, b.nx, p), std::lerp(a.ny, b.ny, p), std::lerp(a.nz, b.nz, p),
-            std::lerp(a.u, b.u, p), std::lerp(a.v, b.v, p)};
+            std::lerp(a.u, b.u, p), std::lerp(a.v, b.v, p),
+            std::lerp(a.tx, b.tx, p), std::lerp(a.ty, b.ty, p), std::lerp(a.tz, b.tz, p),
+            std::lerp(a.bx, b.bx, p), std::lerp(a.by, b.by, p), std::lerp(a.bz, b.bz, p)};
   }
 
   // Clip at the near plane before dividing by depth. Folded corners can cross the camera.
@@ -49,7 +53,7 @@ class Peel {
   };
 
   struct Lighting {
-    float diffuse = 0, reflectance = 0, ambient = 0;
+    float diffuse = 0, reflectance = 0, ambient = 0, environmentBias = 0;
     static constexpr float rough = .35f, alpha = rough * rough, variance = alpha * alpha;
 
     void add(Vector n, Vector v, Vector l, float weight, bool directional) {
@@ -82,8 +86,7 @@ class Peel {
       return falloff * falloff * (1 + d2) * .25f;
     }
 
-    Lighting(Vector position, Vector normal) {
-      const auto n = normal.unit();
+    Lighting(Vector position, Vector n) {
       auto view = (Vector{0, 0, camera} - position).unit();
       const float nv = n.dot(view);
       if (nv < 0) view = view - n * (2 * nv);
@@ -102,19 +105,58 @@ class Peel {
       const float bias = 1.04f * (.65f * edge + .0425f - .0275f * rough);
       diffuse += env;
       reflectance += env * (1.04f - .572f * rough - bias);
-      ambient += env * (bias + .022f * rough - .04f);
+      environmentBias = env * (bias + .022f * rough - .04f);
     }
 
     Color apply(Color color, float blend) const {
+      const std::array linear{std::pow(color[0] / 255, 2.2f), std::pow(color[1] / 255, 2.2f),
+                              std::pow(color[2] / 255, 2.2f)};
+      // The environment BRDF attenuates its grazing term using green specular reflectance.
+      const auto specular = [](float value) { return .014f + .65f * value; };
+      const float base = ambient + environmentBias * std::min(1.f, 50 * specular(linear[1]));
       for (int k = 0; k < 3; ++k) {
-        const float c = std::pow(color[k] / 255, 2.2f);
-        const float light = ambient + reflectance * (.014f + .65f * c) + diffuse * .336f * c;
+        const float c = linear[k];
+        const float light = base + reflectance * specular(c) + diffuse * .336f * c;
         const float tone = light * (1.8f * light + 1.4f) / (light * (1.8f * light + .5f) + 1.5f);
         color[k] = std::lerp(color[k], 255 * std::pow(std::max(0.f, tone), 1 / 2.2f), blend);
       }
       return color;
     }
   };
+
+  Color material(const Sampler& image, Pixels src, const Vertex& a, const Vertex& b,
+                 const Vertex& c, double progress, float da, float db, float dc, float d) const {
+    const float extent = std::max(image.width, image.height);
+    const auto interpolate = [&](float Vertex::*member) {
+      return (da * a.*member + db * b.*member + dc * c.*member) / d;
+    };
+    const float atlasU = interpolate(&Vertex::u), atlasV = interpolate(&Vertex::v);
+    const float u = .5f + (atlasU - .5f) * extent / image.width;
+    const float v = .5f + (atlasV - .5f) * extent / image.height;
+    // The bottom edge stays clamped unless the horizontal tile also wraps.
+    const bool wrap = u < .01f || u > .99f || v < .01f;
+    const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
+    const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
+    const auto direction = [&](float Vertex::*x, float Vertex::*y, float Vertex::*z) {
+      return Vector{interpolate(x), interpolate(y), interpolate(z)}.unit();
+    };
+    auto normal = direction(&Vertex::nx, &Vertex::ny, &Vertex::nz);
+    if (normalMap_) {
+      const auto tangent = direction(&Vertex::tx, &Vertex::ty, &Vertex::tz);
+      const auto bitangent = direction(&Vertex::bx, &Vertex::by, &Vertex::bz);
+      const auto map = sequence::sample(normalMap_->size, normalMap_->pixels, atlasU, 1 - atlasV);
+      const auto detail = Vector{map[0] - 127.5f, map[1] - 127.5f, map[2] - 127.5f}.unit();
+      // Normalize the 1% fabric perturbation before mixing interpolated basis vectors.
+      constexpr float strength = .01f;
+      const auto bump = (Vector{0, 0, 1 - strength} + detail * strength).unit();
+      normal = tangent * bump.x + bitangent * bump.y + normal * bump.z;
+    }
+    return Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+  }
+
+#ifdef QCUT_METAL_PEEL
+  bool rasterMetal(const Sampler& image, Pixels src, double progress);
+#endif
 
   void raster(const Sampler& image, Pixels src, Vertex a, Vertex b, Vertex c, double progress,
               int begin, int end) {
@@ -132,34 +174,15 @@ class Peel {
       auto& stored = depth_[offset / 4];
       if (d <= stored || d < 1 / (camera + 4)) return readColor(sheet_, offset);
       stored = d;
-      const auto interpolate = [&](float Vertex::*member) {
-        return (da * a.*member + db * b.*member + dc * c.*member) / d;
-      };
-      const float u = .5f + (interpolate(&Vertex::u) - .5f) * extent / image.width;
-      const float v = .5f + (interpolate(&Vertex::v) - .5f) * extent / image.height;
-      // The bottom edge stays clamped unless the horizontal tile also wraps.
-      const bool wrap = u < .01f || u > .99f || v < .01f;
-      const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
-      const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
-      const Vector normal{interpolate(&Vertex::nx), interpolate(&Vertex::ny), interpolate(&Vertex::nz)};
-      const auto lit = Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+      const auto lit = material(image, src, a, b, c, progress, da, db, dc, d);
       // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
       return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
     };
-    ae::rasterTriangle(image, sheet_, va, vb, vc, shade, begin, end);
+    ae::rasterTriangle<ae::MeshRaster::SnappedTopLeft>(image, sheet_, va, vb, vc, shade, begin, end);
   }
 
- public:
-  explicit Peel(ae::MediaArchive& archive) : shadowMask_(archive.readTexture()) {
-    ae::checkMedia(shadowMask_.size.width == 1080 && shadowMask_.size.height == 1080 &&
-                   shadowMask_.frames.size() == 1);
-  }
-
-  void render(const Sampler& image, ae::MediaArchive& archive, ae::MediaArchive::Texture& plate,
-              Pixels a, Pixels b, Output out, double p) {
-    ae::peelFrame(archive, plate, p, vertices_);
-    depth_.assign(out.size() / 4, 0);
-    sheet_.assign(out.size(), 0);
+  void rasterCPU(const Sampler& image, Pixels a, double p) {
+    depth_.assign(sheet_.size() / 4, 0);
     ae::parallelRows<65536>(image, [&](std::size_t begin, std::size_t end) {
       for (std::size_t i = 0; i < vertices_.size(); i += 3) {
         std::array<Vertex, 4> polygon{};
@@ -168,6 +191,28 @@ class Peel {
           raster(image, a, polygon[0], polygon[j - 1], polygon[j], p, begin, end);
       }
     });
+  }
+
+ public:
+  explicit Peel(ae::MediaArchive& archive) : shadowMask_(archive.readTexture()) {
+    ae::checkMedia(shadowMask_.size.width == 1080 && shadowMask_.size.height == 1080 &&
+                   shadowMask_.frames.size() == 1);
+    if (archive.hasNextTexture()) {
+      normalMap_.emplace(archive.readTexture());
+      ae::checkMedia(normalMap_->size.width == 1024 && normalMap_->size.height == 1024 &&
+                     normalMap_->frames.size() == 1);
+    }
+  }
+
+  void render(const Sampler& image, ae::MediaArchive& archive, ae::MediaArchive::Texture& plate,
+              Pixels a, Pixels b, Output out, double p) {
+    ae::peelFrame(archive, plate, p, vertices_, normalMap_.has_value());
+    if (normalMap_) archive.fetch(*normalMap_, 0, true);
+    sheet_.assign(out.size(), 0);
+#ifdef QCUT_METAL_PEEL
+    if (!rasterMetal(image, a, p))
+#endif
+      rasterCPU(image, a, p);
     archive.fetch(shadowMask_, 0);
     shadow.draw(image, sheet_, out, mask_, temp_);
     const float unit = std::min(image.width, image.height) / 1080.f;

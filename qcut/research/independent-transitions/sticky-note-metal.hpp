@@ -55,7 +55,7 @@ kernel void noteSoft(texture2d<float, access::write> dst [[texture(0)]],
   uint2 size(dst.get_width(), dst.get_height());
   if (any(pix >= size)) return;
   float2 uv = (float2(pix) + .5f) / float2(size);
-  float2 step = float2(p[1], p[2]) / float2(size);
+  float2 step = float2(p[1], p[2]) * (float(min(size.x, size.y)) / 720.f) / float2(size);
   dst.write(slideBlur(src, uv, step, p[0]), pix);
 }
 
@@ -159,19 +159,19 @@ void StickyNote::render(Pixels a, Pixels b, Output out, double progress) {
                  point2 = back.sample(key(10, 22, .001, .635343));
       const float detailScale =
           std::clamp(4096.f / std::max(image_.width, image_.height), 1.f, 2.f);
-      auto detail = frame.surface(detailScale), a1 = frame.surface(), b1 = frame.surface(),
-           a2 = frame.surface(), b2 = frame.surface();
+      auto a1 = frame.surface(detailScale), b1 = frame.surface(detailScale),
+           a2 = frame.surface(.2f), b2 = frame.surface(.2f);
       auto paper = [&](bool incoming, ae::Point<2> point, id<MTLTexture> color,
                        id<MTLTexture> shadow) {
-        frame.run(gpu.sheet, detail, {incoming ? second : primary},
+        frame.run(gpu.sheet, color, {incoming ? second : primary},
                   {float(incoming), float(point[0] / 1280), float(point[1] / 1280)});
         auto soften = [&](id<MTLTexture> target, float radius) {
-          const float pitch = std::min(image_.width, image_.height) / 720.f;
-          frame.run(gpu.blur, tmp, {detail}, {radius, pitch, 0});
-          frame.run(gpu.blur, target, {tmp}, {radius, 0, pitch});
+          frame.run(gpu.blur, tmp, {color}, {radius, 1, 0});
+          frame.run(gpu.blur, target, {tmp}, {radius, 0, 1});
         };
         const double q = key(incoming ? 10 : 3, incoming ? 16 : 11, .912106112, .492537136);
         soften(color, std::max(1, int(45 * (1 - q))));
+        // The low-resolution shadow inherits the defocused paper silhouette.
         soften(shadow, 40);
       };
       paper(false, point1, a1, a2);
@@ -192,8 +192,8 @@ void StickyNote::render(Pixels a, Pixels b, Output out, double progress) {
     const float zoom = 1 - key(26, 31, .001, 0);
     const float ratio =
         float(std::max(image_.width, image_.height)) / std::min(image_.width, image_.height);
-    if (f >= 26) effect(0, std::pow(98.1 * zoom * .0059375 * ratio * 9 / 16, 3));
     effect(1, 75.f * zoom * key(22, 26, 1, .833333333));
+    if (f >= 26) effect(0, std::pow(98.1 * zoom * .0059375 * ratio * 9 / 16, 3));
     if (f < 26) effect(2, .75 * key(9, 26, .925373014, .970149421));
     const float shade = key(14, 26, .946695012, .66666667) - key(26, 36, .015440153, .209469846);
     const float warmth =

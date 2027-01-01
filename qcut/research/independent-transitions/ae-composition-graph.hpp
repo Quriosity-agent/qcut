@@ -75,6 +75,7 @@ using TextureUsage = std::array<bool, 16>;
 struct MediaGroup {
   std::string base;
   std::vector<MediaLayer> layers;
+  bool videoPlate = false;
 
   void read(MediaArchive& archive, int count, int textures, float aspect,
             std::span<bool> used) {
@@ -151,10 +152,11 @@ class CompositionGraph {
     float smoothing = 0;
     float quality = 1, threshold = .64f, radius = 288;
     BlendMode blend = BlendMode::Normal;
-    bool alpha = false, invert = false;
+    bool alpha = false, invert = false, incomingHalo = false;
   };
   std::vector<Node> nodes_;
   std::optional<ApertureShadows> shadows_;
+  WarpUV warpUV_;
   std::optional<Graph::Plan> plan_;
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
@@ -168,6 +170,28 @@ class CompositionGraph {
   DeepGlow glow_;
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
+
+  // A run of full-frame images occupies the same projected quad, one at a time.
+  static bool singleOverlay(const MediaGroup& group) {
+    if (group.layers.size() == 1) return group.layers.front().frameOverlay();
+    double previousStop = 0;
+    for (const auto& layer : group.layers) {
+      if (!layer.fullFrameImage() || layer.start < previousStop || layer.stop <= layer.start) return false;
+      previousStop = layer.stop;
+    }
+    return !group.layers.empty();
+  }
+
+  // A transformed image and its normal over are one render pass. Referencing the
+  // original group elsewhere still requires an independently quantized surface.
+  static bool canDrawOver(const Node& plate, const Node& mix) {
+    return plate.op == "layers" && plate.group.base == "clear" &&
+           singleOverlay(plate.group) &&
+           plate.start <= mix.start && plate.stop >= mix.stop &&
+           plate.origin == mix.origin && plate.rate == mix.rate &&
+           mix.blend == BlendMode::Normal && mix.mode == "none" &&
+           !mix.amount.animated() && mix.amount.value(0) == 1;
+  }
 
   static void expose(const Sampler& image, const Sampler& size, Pixels back, Output target,
                      float amount, bool clip) {
@@ -198,8 +222,15 @@ class CompositionGraph {
   }
 
  public:
-  void readShadows(MediaArchive& archive) {
+  void readExtensions(MediaArchive& archive) {
     if (!archive.hasNextTexture()) return;
+    if (archive.supportsWarpUV()) {
+      const auto op = archive.preset() == "ae-wave-blur" ? "inflate" : "fisheye";
+      checkMedia(std::any_of(nodes_.begin(), nodes_.end(),
+                             [&](const Node& node) { return node.op == op; }));
+      warpUV_ = archive.readWarpUV();
+      return;
+    }
     for (const auto& node : nodes_) {
       if ((node.op == "circle-bokeh" || node.op == "adaptive-bokeh") && node.dark > 0) {
         shadows_.emplace(archive);
@@ -212,7 +243,17 @@ class CompositionGraph {
             std::span<bool> used) {
     checkMedia(count > 0 && count <= 24);
     Graph graph;
+    std::optional<Graph> fused;
     auto output = Graph::a;
+    // The original seven-node calendar pack omitted the incoming glow before the crossfade.
+    struct Stage { std::string_view op; std::size_t back, front; };
+    constexpr std::array<Stage, 7> calendar{{
+      {"layers", 0, 1}, {"blend", 2, 0}, {"blend", 3, 1}, {"layers", 0, 1},
+      {"layers", 0, 1}, {"window", 5, 6}, {"blend", 4, 7}
+    }};
+    bool legacyCalendar = count == int(calendar.size()) && textures == 1 &&
+                          archive.preset() == "ae-calendar-jump" &&
+                          archive.version() == "230bb8896617ba896f61189ed406af3e";
     int layers = 0;
     for (int i = 0; i < count; ++i) {
       auto& node = nodes_.emplace_back();
@@ -221,7 +262,7 @@ class CompositionGraph {
       archive.record(node.op, a.index, b.index, matte, node.start, node.stop, node.origin, node.rate);
       checkMedia(matte >= -1 && node.start >= 0 && node.stop >= node.start && node.stop <= 60 &&
                  std::abs(node.origin) <= 60 && std::abs(node.rate) <= 32);
-      bool masked = false;
+      bool masked = false, direct = false;
       if (node.op == "layers") {
         int n;
         auto& base = node.group.base;
@@ -404,6 +445,19 @@ class CompositionGraph {
         node.vertical.read(archive, -16, .999);
       } else if (node.op == "window") {
         node.window.emplace().read(archive);
+        // Image slots 0 and 1 are the two source clips.
+        if (b.index >= 2 && b.index - 2 < std::size_t(i)) {
+          auto& input = nodes_[b.index - 2];
+          const auto& source = input.op;
+          auto& group = input.group;
+          if (source == "layers" && group.base == "clear" && group.layers.size() == 1 &&
+              group.layers.front().source == "image" && group.layers.front().video) {
+            group.videoPlate = true;
+            node.window->videoPlate = true;
+          }
+          node.window->softKey = source == "soft-key";
+          node.window->inflatedPlate = source == "inflate";
+        }
       } else if (node.op == "blend") {
         std::string mode;
         archive.record(mode, node.mode);
@@ -414,6 +468,16 @@ class CompositionGraph {
         node.alpha = node.mode.ends_with("alpha");
         node.invert = node.mode.starts_with("inverse-");
         node.amount.read(archive, 0, 1);
+        if (b.index >= 2 && b.index - 2 < std::size_t(i) && canDrawOver(nodes_[b.index - 2], node)) {
+          node.group = nodes_[b.index - 2].group;
+          node.group.base = "A";
+          if (node.group.layers.size() > 1) {
+            for (auto& layer : node.group.layers) layer.projectedSequence = true;
+          }
+          node.op = "layers";
+          direct = true;
+          if (!fused) fused = graph;
+        }
       } else if (node.op == "flicker") {
         checkMedia(a.index == b.index);
         node.flicker.emplace().read(archive);
@@ -567,11 +631,37 @@ class CompositionGraph {
                    node.mode == "caustics");
         masked = true;
       }
+      if (legacyCalendar) {
+        const auto& stage = calendar[i];
+        legacyCalendar = node.op == stage.op && a.index == stage.back && b.index == stage.front &&
+                         matte == -1 && node.start == 0 && node.stop == 60 && node.origin == 0 &&
+                         node.rate == 1 && node.blend == BlendMode::Normal;
+      }
       const Operation op{nodes_.size() - 1, masked};
-      output = matte < 0 ? graph.add(op, a, b) : graph.addMasked(op, a, b, {std::size_t(matte)});
+      const auto append = [&](Graph& target, Graph::Image front) {
+        return matte < 0 ? target.add(op, a, front)
+                         : target.addMasked(op, a, front, {std::size_t(matte)});
+      };
+      output = append(graph, b);
+      if (fused) append(*fused, direct ? a : b);
+    }
+    if (legacyCalendar && layers == 6 && nodes_[0].group.base == "white" &&
+        nodes_[3].group.base == "clear" && nodes_[4].group.base == "clear") {
+      const auto keys = nodes_[2].amount.segments();
+      nodes_[2].incomingHalo = keys.size() == 1 && keys[0].start == 1.333333 &&
+                               keys[0].end == 1.666667 && keys[0].from[0] == 0 &&
+                               keys[0].to[0] == 1 && !keys[0].hold;
+    }
+    if (nodes_.back().op == "print-grain" &&
+        std::any_of(nodes_.begin(), nodes_.end(), [](const Node& n) { return n.op == "print-dots"; })) {
+      for (auto& node : nodes_) {
+        if (node.window) node.window->printSurface = true;
+      }
     }
     plan_ = graph.compile(output);
     checkMedia(plan_->steps().size() == nodes_.size());
+    // Validate all original dependencies before pruning redundant plate draws.
+    if (fused) plan_ = fused->compile(output);
   }
 
 #ifdef QCUT_METAL_SLIDE_CHAIN
@@ -720,9 +810,9 @@ class CompositionGraph {
           return Color{node.fill[0] * k, node.fill[1] * k, node.fill[2] * k, alpha};
         });
       } else if (node.op == "fisheye") {
-        fisheye(image, back, target, node.amount.at(local));
+        fisheye(image, back, target, node.amount.at(local), warpUV_);
       } else if (node.op == "inflate") {
-        Inflate::draw(image, back, target, node.amount.at(local));
+        Inflate::draw(image, back, target, node.amount.at(local), warpUV_);
       } else if (node.plane) {
         node.plane->draw(image, back, front, target, local);
       } else if (node.shadow) {
@@ -768,13 +858,18 @@ class CompositionGraph {
           return result;
         });
       } else if (node.op == "luma-cut") {
-        const float threshold = node.amount.at(local);
+        const float threshold = node.amount.at(local) / 255;
         parallelPass(image, target, [&](float, float, std::size_t i) {
           auto c = readColor(back, i);
           if (!c[3]) return Color{};
-          for (int k = 0; k < 3; ++k) c[k] *= 255 / c[3];
-          const float brightness = .3f * c[0] + (150.f * c[1] + 28.5f * c[2]) / 255;
-          return brightness > threshold && brightness <= 255 ? Color{} : c;
+          const float r = c[0] / c[3], g = c[1] / c[3], b = c[2] / c[3];
+          const float luma = .3f * r + (150.f / 255) * g + (28.5f / 255) * b;
+          // Even at zero softness the extraction ramp spans 1e-5 in normalized light.
+          const auto ramp = [luma](float edge) {
+            return std::clamp((luma - edge) / 1e-5f, 0.f, 1.f);
+          };
+          const float keep = 1 - ramp(threshold) * (1 - ramp(1));
+          return Color{255 * r * keep, 255 * g * keep, 255 * b * keep, c[3] * keep};
         });
       } else if (node.op == "unsharp") {
         std::copy(back.begin(), back.end(), target.begin());
@@ -810,8 +905,8 @@ class CompositionGraph {
           // A single direction samples the reduced plate directly into the output camera.
           if (node.op == "directional-blur" && node.strength == 1 &&
               node.quality == .5f && node.dither == 0) {
-            streakSource(image, back, blur.size, crop_);
-            streakFilter(image, blur.size, crop_, image, target, amount, node.verticalAxis);
+            directionalStreak(image, back, target, node.amount.value(local), node.verticalAxis,
+                              blur.size, crop_);
           } else {
             scratch_.resize(crop_.size());
             blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
@@ -830,7 +925,15 @@ class CompositionGraph {
         std::copy(back.begin(), back.end(), target.begin());
         node.window->draw(image, front, target, local, crop_, scratch_);
       } else if (node.op == "blend") {
-        blend(image, node, back, front, mask, target, local);
+        Pixels incoming = front;
+        // Only the falling side of the 0 → 3 → 0 glow overlaps the visible incoming clip.
+        if (node.incomingHalo && local > 1.333333 && local < 1.666667) {
+          const float amount = 3 * (1 - MediaLayer::ramp(local, 1.166667, 1.666667, MediaLayer::linear));
+          scratch_.resize(target.size());
+          halo_.draw(image, front, scratch_, amount, .4f, .1f, 0, true);
+          incoming = scratch_;
+        }
+        blend(image, node, back, incoming, mask, target, local);
       } else if (node.op == "turbulence" || node.op == "fractal-turbulence") {
         Turbulence effect{node.amount.at(local), std::abs(node.vertical.at(local)) / 90,
                           node.radius, node.quality, node.invert, node.complexity, node.pinEdges};

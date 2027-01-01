@@ -357,6 +357,10 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		["ring-pulse", "ring-clock-v1"],
 		["stagger-pan", "stagger-clock-v1"],
 		["radial-scan", "radial-coverage-v1"],
+		["speed-push", "canvas-phase-v1"],
+		["exposure-push", "canvas-phase-v1"],
+		["strong-rays", "displaced-edge-v2"],
+		["lua-grand-disc", "spin-sampling-v2"],
 	]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, version]);
 	}
@@ -374,6 +378,10 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	expect(mediaPreviewKey({ id: "camera-tunnel" })).toEqual([
 		"camera-tunnel",
 		"tunnel-clock-v4",
+	]);
+	expect(mediaPreviewKey({ id: "sticky-note" })).toEqual([
+		"sticky-note",
+		"paper-sampling-v2",
 	]);
 	for (const id of ["camera-panel-slice", "camera-spring"]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "projected-tiles-v3"]);
@@ -504,19 +512,53 @@ it.runIf(process.platform === "darwin")(
 		try {
 			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
 			for (const [id, revision] of [
+				["ae-airplane-ascent", "composition-time-v1"],
+				["ae-balloon-party", "composition-time-v1"],
+				["ae-bounce-glow", "graph-precision-v1"],
+				["ae-chalk-wipe", "composition-time-v1"],
+				["ae-cherry-blossom", "composition-time-v1"],
+				["ae-cloud-trail", "graph-precision-v1"],
+				["ae-flower-burst", "composition-time-v1"],
+				["ae-frame-border", "composition-time-v1"],
+				["ae-light-dissolve", "composition-time-v1"],
+				["ae-neon-flash-ii", "graph-precision-v1"],
+				["ae-page-drop", "graph-precision-v1"],
+				["ae-photo-camera", "shutter-coverage-v1"],
+				["ae-pixel-interference", "composition-time-v1"],
+				["ae-ripple-glitch", "graph-precision-v1"],
+				["ae-sakura-flutter", "composition-time-v1"],
+				["ae-scattered-snow", "composition-time-v1"],
+				["ae-snapshot-push", "shutter-precision-v1"],
+				["ae-spring-flowers", "flower-contour-v1"],
+				["ae-tilt-reveal", "composition-time-v1"],
+				["seq-tunnel", "tunnel-sampling-v1"],
 				["seq-alarm", "filtered-plate-v1"],
 				["seq-ice-crystal", "filtered-plate-v1"],
 				["seq-light-sweep", "filtered-plate-v1"],
 				["seq-paper-drop", "rgba8-q4-texel"],
 				["ae-shake-dolly", "travel-shutter-v1"],
-				["ae-pop-flash", "travel-shutter-v1"],
-				["seq-flip-rush", "viewport-grade-v2"],
+				["ae-pop-flash", "composition-time-v1"],
+				["seq-flip-rush", "viewport-grade-v3"],
 				["seq-thermal", "filtered-sequence-v2"],
-				["seq-convergence", "sequence-clock-v4"],
-				["seq-gold-dust", "sequence-clock-v4"],
+				["seq-peel", "peel-raster-v2"],
+				["ae-bamboo-leaves", "texture-cut-v1"],
+				["ae-tide", "texture-cut-v1"],
+				["ae-newspaper", "texture-cut-v1"],
+				["ae-flame-burst", "texture-cut-v1"],
+				["ae-curtain-bounce", "axis-dither-v1"],
+				["ae-depth-shake", "axis-dither-v1"],
+				["ae-bite", "curved-matte-v2"],
+				["ae-wave-blur", "inflate-mesh-v2"],
+				["ae-glitch-collage", "luma-ramp-v1"],
+				["seq-convergence", "sequence-clock-v5"],
+				["seq-gold-dust", "particle-frequency-v2"],
+				["seq-camera-flash", "badge-coverage-v1"],
+				["ae-water-overlap", "packed-lens-v2"],
+				["ae-calendar-jump", "incoming-glow-v1"],
+				["ae-comic-tear", "print-grid-v2"],
 				["seq-spring-flare", "filtered-sequence-v3"],
-				["ae-window-stack", "filtered-fxaa-v3"],
-				["ae-window-drift", "filtered-fxaa-v3"],
+				["ae-window-stack", "panel-projection-v1"],
+				["ae-window-drift", "panel-projection-v1"],
 				["ae-curtain-grid", "filtered-fxaa-v3"],
 				["ae-click", "gaussian-grid-v1"],
 				["ae-memory-slide", "slide-chain-v1"],
@@ -527,26 +569,27 @@ it.runIf(process.platform === "darwin")(
 				["ae-gear-fade", "filtered-composite-v1"],
 				["ae-glitch-scan", "filtered-composite-v1"],
 				["seq-lightning", "lightning-gate-v1"],
-				["ae-horizontal-flip", "projected-shutter-v1"],
+				["ae-horizontal-flip", "projected-shutter-v2"],
 				["ae-fusion-iris", "aperture-sampling-v2"],
 				["ae-glitter-points", "aperture-sampling-v2"],
 				["ae-comic-sheet", "comic-visibility-v1"],
 				["ae-screen-orbit", "orbit-projection-v1"],
-				["ae-liquid", "liquid-clock-v1"],
-				["ae-sliding-film", "sliding-clock-v1"],
+				["ae-liquid", "liquid-clock-v2"],
+				["ae-sliding-film", "sliding-clock-v2"],
 				["ae-ripple-prism", "prism-coverage-v1"],
-				["ae-tech-screen", "screen-sampling-v1"],
-				["ae-ring-dispersion", "dispersion-sampling-v1"],
+				["ae-tech-screen", "screen-sampling-v2"],
+				["ae-ring-dispersion", "dispersion-sampling-v2"],
 				["ae-instant-camera", "window-path-v1"],
-				["ae-flipping-flash", "window-path-v1"],
-				["ae-trending-stickers", "window-path-v1"],
-				["ae-carousel-click", "window-silhouette-v3"],
-				["ae-swipe-open", "window-extent-v2"],
-				["ae-instant-photo", "photo-shutter-v1"],
-				["ae-dust-dissolve", "particle-raster-v3"],
+				["ae-flipping-flash", "window-path-v2"],
+				["ae-trending-stickers", "portrait-track-v1"],
+				["ae-carousel-click", "window-silhouette-v4"],
+				["ae-swipe-open", "window-extent-v3"],
+				["ae-instant-photo", "photo-shutter-v2"],
+				["ae-pop-card", "card-clock-v2"],
+				["ae-dust-dissolve", "particle-raster-v6"],
 				["ae-graffiti-curtain", "split-plate-v1"],
-				["ae-paper-unfold", "split-plate-v1"],
-				["ae-paper-curl", "split-plate-v1"],
+				["ae-paper-unfold", "composition-time-v1"],
+				["ae-paper-curl", "composition-time-v1"],
 			]) {
 				const preset = MEDIA_CATALOG.find((entry) => entry.id === id);
 				if (!preset) throw new Error(`Missing test plate ${id}`);
@@ -598,6 +641,25 @@ it.runIf(process.platform === "darwin")(
 			writeFixture({ root: local, preset: graph, version: "0".repeat(32) });
 			expect(installedMediaIds()).toEqual([graph.nativeId, paper.nativeId]);
 			const key = mediaPreviewKey({ id: graph.id });
+			for (const id of ["ae-fusion-iris", "ae-wave-blur"]) {
+				const preset = MEDIA_CATALOG.find((entry) => entry.id === id);
+				if (!preset) throw new Error(`Missing bundled graph ${id}`);
+				writeFixture({ root: graphs, preset });
+				const bundled = mediaPreviewKey({ id });
+				writeFixture({ root: local, preset });
+				expect(mediaPreviewKey({ id })).toEqual(bundled);
+
+				const file = path.join(local, `${id}.qcae`);
+				writeFileSync(file, Buffer.alloc(1024));
+				const withTextures = mediaPreviewKey({ id });
+				expect(withTextures).not.toEqual(bundled);
+				expect(mediaPreviewKey({ id })).toEqual(withTextures);
+				writeFileSync(file, Buffer.alloc(1025));
+				expect(mediaPreviewKey({ id })).not.toEqual(withTextures);
+				rmSync(file);
+				expect(mediaPreviewKey({ id })).toEqual(bundled);
+			}
+			expect(mediaPreviewKey({ id: graph.id })).toEqual(key);
 			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", isolated);
 			expect(installedMediaIds()).toEqual([]);
 			writeFixture({ root: isolated, preset: graph });

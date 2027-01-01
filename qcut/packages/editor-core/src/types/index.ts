@@ -153,6 +153,7 @@ export type {
 	StickerTracking,
 	StickerTrackingAnchor,
 	ClipTransition,
+	TransitionCameraLayout,
 	ClipTransitionDirection,
 	ClipTransitionEngine,
 	ClipTransitionEasing,

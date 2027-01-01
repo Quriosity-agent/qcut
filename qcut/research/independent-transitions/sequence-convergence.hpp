@@ -6,12 +6,18 @@
 #include "ae-fxaa.hpp"
 #include "ae-print-grain.hpp"
 #include "ae-transform.hpp"
-#include "sequence-color-cube.hpp"
+#include "sequence-convergence-resolve.hpp"
 #include "sequence-light-blur.hpp"
 #include "sequence-pipeline.hpp"
 #include <array>
 
 namespace qcut::transitions {
+
+// The delayed graph reads the preceding frame's independently rounded timestamp.
+// Subtracting a frame from the rounded current tick can cross a key boundary.
+inline double convergenceTime(double progress) {
+  return std::round(progress * 1e6) / 1e6;
+}
 
 class Convergence {
   using Texture = ae::MediaArchive::Texture;
@@ -30,15 +36,14 @@ class Convergence {
                  offsets_.size() == image.width * image.height;
     offsets_.resize(image.width * image.height);
 #ifdef QCUT_METAL_AE_MOTION
-    if (!ready) ready = ae::metalConvergenceGrain(image, offsets_, seed);
+    if (!ready) ready = ae::metalConvergenceOffsets(image, offsets_, seed);
 #endif
-    const auto scale = ae::PrintGrain::displacementScale(image);
     sequenceLightPass<4096>(image, noise_, [&](float x, float y, std::size_t i) {
       auto& pair = offsets_[i / 4];
       if (!ready) {
         const float u = x / image.width, v = (image.height - y) / image.height;
-        pair = {ae::PrintGrain::displacement(scale, u, v, seed),
-                ae::PrintGrain::displacement(scale, u, v, seed + 2)};
+        pair = ae::PrintGrain::PlateGrain(image, u, v).displacement(seed);
+        for (float& value : pair) value /= 255;
       }
       // The radial mask modifies the displacement field before warping.
       const auto radial =
@@ -48,12 +53,46 @@ class Convergence {
       auto channel = [&](int k) {
         float a = src[i + k] / 255.f;
         for (int n = 0; n < 4; ++n) a = a < .5f ? 2 * a * d : 1 - 2 * (1 - a) * (1 - d);
-        return std::lerp(std::nearbyint(a * 255), pair[k], grain);
+        const float overlay = rgba8::toByte(a) / 255;
+        return rgba8::toByte(rgba8::mix(overlay, pair[k], grain));
       };
       return Color{channel(0), channel(1), 0, 255};
     });
     grainWidth_ = image.width;
     grainSeed_ = seed;
+  }
+
+  void scatterLayer(const Sampler& image, const Sampler& source, Pixels layer,
+                    std::array<float, 4> shift, float extent,
+                    [[maybe_unused]] ae::ScatterInput input = ae::ScatterInput::Band) {
+#ifdef QCUT_METAL_AE_MOTION
+    if (ae::metalConvergenceScatter(image, noise_, source, layer, input_, shift, extent, input))
+      return;
+#endif
+    const auto [dx, dy, x0, y0] = shift;
+    sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
+      auto direction = [&](int ch) { return 1 - 2 * noise_[i + ch] / 255.f; };
+      const float u = .5f + (x / image.width - .5f - direction(0) * dx - x0) / extent;
+      const float v = .5f + (y / image.height - .5f + direction(1) * dy + y0) / extent;
+      if (u < 0 || v < 0 || u > 1 || v > 1) return Color{};
+      return sequence::toBytes(sequence::sample(source, layer, u, v));
+    });
+  }
+
+  void warpLayer(const Sampler& image, const Texture& flow, float warp) {
+#ifdef QCUT_METAL_AE_MOTION
+    if (ae::metalConvergenceFlow(image, input_, flow.size, flow.pixels, field_, warp)) return;
+#endif
+    sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
+      const float u = x / image.width, v = y / image.height;
+      const auto uv = ConvergenceResolve::cover(image, u, v);
+      const auto d = sequence::sample(flow.size, flow.pixels, uv.u, uv.v);
+      const float amount = warp * 3;
+      const auto c = sequence::sample(
+          image, input_,
+          {ae::mirror(u + (d[0] / 255 - .5f) * amount), ae::mirror(v - (d[1] / 255 - .5f) * amount)});
+      return sequence::toBytes(c);
+    });
   }
 
   static float luma(Color c) { return .3f * c[0] + (150.f / 255) * c[1] + (28.5f / 255) * c[2]; }
@@ -90,8 +129,12 @@ class Convergence {
                                                    ConvergenceMotion::key(t, 5, 60, .69f, .73f));
     const float high = 255 - low;
     allocate(small, mask_);
-    allocate(small, lower_);
     allocate(small, upper_);
+#ifdef QCUT_METAL_CONVERGENCE
+    if (ConvergenceBlur::metalMasks(image, small, src, {low, high, light, highlight}, key_, mask_,
+                                    upper_)) return;
+#endif
+    allocate(small, lower_);
     sequenceLightPass<2048>(small, lower_, [&](float x, float y, std::size_t) {
       const auto c = sequence::sample(image, src, {x / small.width, y / small.height});
       return Color{luma(c) >= low ? 255.f : 0.f, 0, 0, 0};
@@ -122,19 +165,25 @@ class Convergence {
   Sampler prepareBand(const Sampler& image, Pixels src, bool incoming, float t, float controls,
                       int layer) {
     const auto small = scaled(image, .34f);
+    const auto reduced = layer ? image : ConvergenceBlur::reduced(image, t);
+    const auto radius = layer ? 0 : ConvergenceBlur::taps(incoming, controls);
+    const auto source = layer == 1 ? Pixels(key_) : src;
+    const auto& stencil = layer ? mask_ : upper_;
     allocate(image, base_);
+#ifdef QCUT_METAL_CONVERGENCE
+    if (ConvergenceBlur::metalBand(image, small, source, stencil, reduced, base_, layer, radius))
+      return reduced;
+#endif
     sequenceLightPass<4096>(image, base_, [&](float x, float y, std::size_t) {
       const float zoom = layer ? 1.f : 1.2f;
       const float u = .5f + zoom * (x / image.width - .5f), v = .5f + zoom * (y / image.height - .5f);
       if (u < 0 || u > 1 || v < 0 || v > 1) return Color{};
-      auto c = sequence::sample(image, layer == 1 ? Pixels(key_) : src, {u, v});
-      const float mask = sequence::sample(small, layer ? mask_ : upper_, {u, v})[layer] / 255.f;
+      auto c = sequence::sample(image, source, {u, v});
+      const float mask = sequence::sample(small, stencil, {u, v})[layer] / 255.f;
       for (auto& ch : c) ch = sequence::toByte(ch / 255 * mask);
       return c;
     });
     if (layer) return image;
-    const auto reduced = ConvergenceBlur::reduced(image, t);
-    const int radius = ConvergenceBlur::taps(incoming, controls);
     if (!radius && reduced.width == image.width && reduced.height == image.height) return image;
     allocate(reduced, blur_);
     ConvergenceBlur::horizontal(image, base_, reduced, blur_, radius);
@@ -142,16 +191,6 @@ class Convergence {
                                 ConvergenceBlur::spacing(image, reduced, true));
     return reduced;
   }
-  static Color screen(Color a, Color b) {
-    for (int k = 0; k < 4; ++k)
-      a[k] = sequence::toByte(std::fma(a[k] / 255 - 1, 1 - b[k] / 255, 1.f));
-    return a;
-  }
-  static ae::UV cover(const Sampler& image, float u, float v) {
-    const float size = std::max(image.width, image.height);
-    return {.5f + (u - .5f) * image.width / size, .5f + (v - .5f) * image.height / size};
-  }
-
   // A reduced pyramid of eight successive anisotropic blurs, in linear light.
   // Signal and coverage pass through the same screen and saturation stages.
   struct Halo {
@@ -211,7 +250,10 @@ class Convergence {
             chain[k] = chain[k - 1];
           } else {
             sequenceLightPass<2048>(small, chain[k], [&](float x, float y, std::size_t) {
-              return sequence::toBytes(sequence::sample(image, src, x / small.width, y / small.height));
+              auto c = sequence::sample(image, src, x / small.width, y / small.height);
+              // The unblurred pass writes filtered UNORM samples directly.
+              for (auto& channel : c) channel = std::floor(channel + .5f);
+              return c;
             });
           }
           continue;
@@ -243,76 +285,68 @@ class Convergence {
     }
   } halo_;
 
-  void composite(const Sampler& image, Pixels src, Output dst, bool incoming, float t) {
+  void composite(const Sampler& image, Pixels src, Output dst, bool incoming, float t,
+                 float controlTick) {
     if (!incoming && t >= 40) {
       std::fill(dst.begin(), dst.end(), 0);
       return;
     }
     const auto bands = ConvergenceMotion::motion(incoming, t);
-    // Only the outgoing script graph runs one update behind the renderer.
     const bool initial = !incoming && t <= 60 * step_ + .0001;
-    const float controls = incoming ? t : initial ? 56.5743f : t - 60 * step_;
+    const float controls = initial ? 56.5743f : controlTick;
     const auto delayed = ConvergenceMotion::motion(incoming, controls);
 
     const float base =
         incoming ? ConvergenceMotion::ramp(t, 49, 57, ConvergenceMotion::smooth)
                  : ConvergenceMotion::ramp(t * (89. / 60), 3, 11, ConvergenceMotion::smooth, 1, 0);
     thresholds(image, src, incoming, controls);
-    sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) {
+    auto backdrop = [&](std::size_t i) {
       auto c = readColor(src, i);
       for (auto& ch : c) ch *= base;
       return c;
-    });
+    };
+    bool composed = false;
     for (int k = 0; k < 4; ++k) {
       auto band = bands[k];
       band.warp = delayed[k == 3 ? 2 : k].warp;
       band.bloom = delayed[k].bloom;
       if (band.alpha <= 0) continue;
       const auto dark = prepareBand(image, src, incoming, t, controls, k);
-      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
-        const float u = x / image.width, v = y / image.height;
-        auto direction = [&](int ch) { return 1 - 2 * noise_[i + ch] / 255.f; };
-        const float dx = direction(0), dy = direction(1);
-        const float a = .5f + (u - .5f - dx * band.x - (k == 3 ? 89.f / 1080 : 0)) / band.scale;
-        const float b = .5f + (v - .5f + dy * band.y - (k == 3 ? 251.f / 1080 : 0)) / band.scale;
-        if (k == 0) {
-          if (a < -.1f || a > 1.1f || b < -.1f || b > 1.1f) return Color{};
-          return sequence::toBytes(sequence::sample(
-              dark, base_, {.5f + (a - .5f) / 1.2f, .5f + (b - .5f) / 1.2f}));
-        }
-        if (a < 0 || b < 0 || a > 1 || b > 1) return Color{};
-        return sequence::toBytes(sequence::sample(image, base_, {a, b}));
-      });
-      sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
-        const float u = x / image.width, v = y / image.height;
-        const auto uv = cover(image, u, v);
-        const auto d = sequence::sample(flow_[k].size, flow_[k].pixels, uv.u, uv.v);
-        const float amount = band.warp * 3;
-        const auto c = sequence::sample(
-            image, input_,
-            {ae::mirror(u + (d[0] / 255 - .5f) * amount), ae::mirror(v - (d[1] / 255 - .5f) * amount)});
-        return sequence::toBytes(c);
-      });
+      const std::array shift{band.x, band.y, k == 3 ? 89.f / 1080 : 0.f,
+                             k == 3 ? -251.f / 1080 : 0.f};
+      scatterLayer(image, dark, base_, shift, band.scale * (k == 0 ? 1.2f : 1));
+      warpLayer(image, flow_[k], band.warp);
       if (std::all_of(field_.begin(), field_.end(), [](std::uint8_t b) { return b == 0; })) continue;
       const bool initialHighlight = initial && k == 2;
       const float exposure = initialHighlight ? ConvergenceBlur::savedExposure
                                               : std::max(0.f, band.bloom) * (k == 3 ? .6f : .25f);
       const float glow = std::pow(exposure * .5f, 1.f / 2.4f);
       const auto small = scaled(image, .3f);
-      if (glow > 0) halo_.build(image, small, field_, initialHighlight);
+      bool premultiplied = false;
+#ifdef QCUT_METAL_CONVERGENCE
+      if (k > 0 && glow > 0)
+        premultiplied = ConvergenceBlur::metalHalo(image, small, field_, initialHighlight, glow);
+#endif
+      const bool cpuGlow = !premultiplied && glow > 0;
+      if (cpuGlow) halo_.build(image, small, field_, initialHighlight);
       sequenceLightPass<4096>(image, dst, [&](float x, float y, std::size_t i) {
         auto c = readColor(field_, i);
-        if (glow > 0) c = halo_.apply(small, {x / image.width, y / image.height}, c, glow);
+        if (cpuGlow) c = halo_.apply(small, {x / image.width, y / image.height}, c, glow);
         // Glow is written to a cleared target with source-alpha blending, including coverage.
-        if (k > 0) {
+        if (k > 0 && !premultiplied) {
           const float alpha = c[3] / 255;
           for (auto& channel : c) channel = sequence::toByte(channel / 255 * alpha);
         }
-        auto result = readColor(dst, i);
+        // The first visible band shares a pass with the fractional backdrop.
+        auto result = composed ? readColor(dst, i) : backdrop(i);
         for (int j = 0; j < 4; ++j)
           result[j] = result[j] * (1 - band.alpha * c[3] / 255) + c[j] * band.alpha;
         return result;
       });
+      composed = true;
+    }
+    if (!composed) {
+      sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) { return backdrop(i); });
     }
   }
 
@@ -340,7 +374,7 @@ class Convergence {
   }
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& sparks, Pixels a, Pixels b,
               Output out, double progress) {
-    const double p = std::round(progress * 1e6) / 1e6;
+    const double p = convergenceTime(progress);
     const float t = 60 * p;
     const int frame = std::clamp(int(t), 0, 59);
     const auto flecks = archive.fetch(sparks, frame);
@@ -350,56 +384,27 @@ class Convergence {
     for (auto& tex : flow_) archive.fetch(tex, flowFrame);
     for (auto* pixels : {&input_, &previous_, &next_, &field_, &noise_, &key_})
       pixels->resize(out.size());
-    // Round the two timestamps independently. One microsecond changes the outgoing noise field.
     const double prev = std::max(0., progress - step_);
     const float noiseA = ConvergenceMotion::ramp(p * 55, 0, 54, {.278159959, 0, .66666667, 1}, .5, .88);
     const float noiseB = ConvergenceMotion::ramp(p * 59, 0, 54, {.33333333, 0, .721836398, 1}, .88, .5);
     auto seed = [](double u) { return float(std::fmod(std::round(u * 1e6) * .001, 100.)); };
     if (t < 40) grainField(image, a, prev > 1e-6 ? seed(prev) : 42.905f, noiseA);
-    composite(image, a, previous_, false, t);
+    composite(image, a, previous_, false, t, 60 * convergenceTime(prev));
     grainField(image, b, seed(p), noiseB);
-    composite(image, b, next_, true, t);
+    composite(image, b, next_, true, t, t);
     // The backdrop occupies ticks 23–60 of the 89-tick outgoing composition.
     const double tick = p * 89;
-    const float fill = ConvergenceMotion::ramp(tick, 23, 60, {.26528, .31101, .30471, 1});
+    const float fill = ConvergenceMotion::ramp(tick, 23, 60, {.265284189, .311010132, .304712857, 1});
     const auto zoom = ConvergenceMotion::ramp(tick, 23, 60, {1. / 6, 1. / 6, 5. / 6, 5. / 6}, 1, 0);
     const float scale = 1 + zoom * (28.f / 115);
     // The backdrop samples the incoming grain before applying the separate animated zoom.
-    if (fill > 0) {
-      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
-        auto coordinate = [&](float center, int channel) {
-          const float delta = (2 * noise_[i + channel] / 255.f - 1) * (8.f / 75);
-          return .5f + (center - .5f + delta) / 1.2f;
-        };
-        const float u = coordinate(x / image.width, 0), v = coordinate(y / image.height, 1);
-        if (u < 0 || v < 0 || u > 1 || v > 1) return Color{};
-        return sequence::toBytes(sequence::sample(image, b, {u, v}));
-      });
-    }
+    if (fill > 0)
+      scatterLayer(image, image, b, {8.f / 75, -8.f / 75, 0, 0}, 1.2f, ae::ScatterInput::Footage);
     const float leftGrade = t < 40 ? grading(false, t) : 0;
     const float rightGrade = grading(true, t);
-    sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t i) {
-      const float u = x / image.width, v = y / image.height;
-      const auto uv = cover(image, u, v);
-      const auto dust = sequence::sample(sparks.size, flecks, uv.u, uv.v);
-      // The LUT and sparks share one render target. Spark alpha masks the backdrop too.
-      auto graded = [&](Pixels src, float intensity) {
-        return screen(sequenceColorCube<true>(grade_.pixels, readColor(src, i), intensity), dust);
-      };
-      auto c = graded(next_, rightGrade);
-      if (fill > 0 && c[3] < 255) {
-        const auto bg = scale == 1
-                            ? readColor(input_, i)
-                            : sequence::sample(image, input_, .5f + (u - .5f) / scale,
-                                               .5f + (v - .5f) / scale);
-        const float q =
-            fill * sequence::sample(matte_.size, matte_.pixels, {u, v})[0] / 255 * (1 - c[3] / 255);
-        for (int j = 0; j < 3; ++j) c[j] += q * bg[j];
-      }
-      c = screen(graded(previous_, leftGrade), c);
-      c[3] = 255;
-      return c;
-    });
+    const ConvergenceResolve resolve{previous_, next_, input_, grade_.pixels, flecks,
+                                     matte_.pixels, leftGrade, rightGrade, scale, fill};
+    resolve.render(image, field_);
     ae::fxaa<720, 1280>(image, field_, out);
   }
 };

@@ -13,7 +13,8 @@ struct ShutterProjection {
   std::array<Frame, 6> frames{};
   std::array<float, 16> projection{};
   float dither = 1, border = 0;
-  unsigned taps = 24, composite = 0;
+  unsigned taps = 24;
+  std::uint16_t composite = 0, twoSided = 0;
 
   // The field of view is defined on the canvas. The projection matrix
   // uses the aspect of the rounded intermediate texture.
@@ -27,6 +28,7 @@ struct ShutterProjection {
   }
 
 #ifdef QCUT_METAL_AE_MOTION
+  bool metalRed(const Sampler& plate, Pixels src, const Sampler& image, std::span<float> out) const;
   bool metalBottomUp(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
                      Pixels background = {}) const;
   bool metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,

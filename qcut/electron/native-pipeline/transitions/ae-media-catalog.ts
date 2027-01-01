@@ -77,15 +77,18 @@ function mediaDirectory() {
 			"TransitionMedia",
 			"v1"
 		);
+	function localPath({ id }: { id: string }) {
+		return path.join(root, `${id}.qcae`);
+	}
 	function mediaPath({ id }: { id: string }) {
 		const name = `${id}.qcae`;
 		if (graphs && id.startsWith("ae-")) {
 			const file = path.join(graphs, name);
 			if (fs.lstatSync(file, { throwIfNoEntry: false })) return file;
 		}
-		return path.join(root, name);
+		return localPath({ id });
 	}
-	return { fs, mediaPath };
+	return { fs, mediaPath, localPath };
 }
 
 export function installedMediaIds() {
@@ -121,6 +124,8 @@ const hostPreviewVersions = new Map([
 	["move-up", "measured-seam-v2"],
 	["move-down", "measured-seam-v2"],
 	["radial-zoom", "radial-phase-v1"],
+	["speed-push", "canvas-phase-v1"],
+	["exposure-push", "canvas-phase-v1"],
 	["page-turn", "raster-curl-v2"],
 	["shake-zoom", "shutter-order-v1"],
 	["circle-mask-in", "iris-coverage-v1"],
@@ -151,13 +156,13 @@ const hostPreviewVersions = new Map([
 	["soft-memory", "streak-sampling-v1"],
 	["wave-slide-right", "streak-sampling-v2"],
 	["pearl-blur", "aperture-sampling-v1"],
-	["sticky-note", "paper-sampling-v1"],
+	["sticky-note", "paper-sampling-v2"],
 	["horizontal-lines", "scan-rounding-v1"],
 	["vertical-lines", "scan-rounding-v1"],
 	["glitch", "scan-rounding-v1"],
 	["light-rays", "filtered-light-v1"],
-	["strong-rays", "displaced-edge-v1"],
-	["lua-grand-disc", "spin-sampling-v1"],
+	["strong-rays", "displaced-edge-v2"],
+	["lua-grand-disc", "spin-sampling-v2"],
 	["exposure-white", "normalized-flash-v1"],
 	["flash-white", "normalized-flash-v1"],
 	["flash-black", "normalized-flash-v1"],
@@ -258,13 +263,8 @@ for (const { id, graph, layers } of recipes) {
 		mediaPreviewVersions.set(id, "travel-shutter-v1");
 }
 
-for (const id of [
-	"ae-instant-camera",
-	"ae-flipping-flash",
-	"ae-trending-stickers",
-]) {
-	mediaPreviewVersions.set(id, "window-path-v1");
-}
+mediaPreviewVersions.set("ae-instant-camera", "window-path-v1");
+mediaPreviewVersions.set("ae-flipping-flash", "window-path-v2");
 
 for (const id of [
 	"seq-box-zoom",
@@ -275,35 +275,91 @@ for (const id of [
 	mediaPreviewVersions.set(id, "filtered-sequence-v3");
 }
 
-for (const id of ["seq-peel", "seq-thermal"]) {
-	mediaPreviewVersions.set(id, "filtered-sequence-v2");
+mediaPreviewVersions.set("seq-thermal", "filtered-sequence-v2");
+mediaPreviewVersions.set("seq-peel", "peel-raster-v2");
+
+mediaPreviewVersions.set("seq-convergence", "sequence-clock-v5");
+mediaPreviewVersions.set("seq-gold-dust", "particle-frequency-v2");
+mediaPreviewVersions.set("seq-camera-flash", "badge-coverage-v1");
+mediaPreviewVersions.set("ae-water-overlap", "packed-lens-v2");
+mediaPreviewVersions.set("ae-calendar-jump", "incoming-glow-v1");
+mediaPreviewVersions.set("ae-comic-tear", "print-grid-v2");
+
+mediaPreviewVersions.set("ae-curtain-grid", "filtered-fxaa-v3");
+for (const id of ["ae-window-drift", "ae-window-stack"]) {
+	mediaPreviewVersions.set(id, "panel-projection-v1");
+}
+for (const id of [
+	"ae-bamboo-leaves",
+	"ae-tide",
+	"ae-newspaper",
+	"ae-flame-burst",
+]) {
+	mediaPreviewVersions.set(id, "texture-cut-v1");
+}
+for (const id of ["ae-curtain-bounce", "ae-depth-shake"]) {
+	mediaPreviewVersions.set(id, "axis-dither-v1");
 }
 
-for (const id of ["seq-convergence", "seq-gold-dust"]) {
-	mediaPreviewVersions.set(id, "sequence-clock-v4");
-}
+mediaPreviewVersions.set("ae-bite", "curved-matte-v2");
+mediaPreviewVersions.set("ae-wave-blur", "inflate-mesh-v2");
+mediaPreviewVersions.set("ae-glitch-collage", "luma-ramp-v1");
+mediaPreviewVersions.set("ae-trending-stickers", "portrait-track-v1");
 
-for (const id of ["ae-window-drift", "ae-window-stack", "ae-curtain-grid"]) {
-	mediaPreviewVersions.set(id, "filtered-fxaa-v3");
-}
-
-mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v2");
+mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v3");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
-mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v3");
-mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v3");
-mediaPreviewVersions.set("ae-swipe-open", "window-extent-v2");
+mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v2");
+mediaPreviewVersions.set("ae-pop-card", "card-clock-v2");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v6");
+mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v4");
+mediaPreviewVersions.set("ae-swipe-open", "window-extent-v3");
 mediaPreviewVersions.set("seq-lightning", "lightning-gate-v1");
-mediaPreviewVersions.set("ae-horizontal-flip", "projected-shutter-v1");
+mediaPreviewVersions.set("ae-horizontal-flip", "projected-shutter-v2");
 mediaPreviewVersions.set("ae-fusion-iris", "aperture-sampling-v2");
 mediaPreviewVersions.set("ae-glitter-points", "aperture-sampling-v2");
 mediaPreviewVersions.set("ae-comic-sheet", "comic-visibility-v1");
 mediaPreviewVersions.set("ae-screen-orbit", "orbit-projection-v1");
-mediaPreviewVersions.set("ae-liquid", "liquid-clock-v1");
-mediaPreviewVersions.set("ae-sliding-film", "sliding-clock-v1");
+mediaPreviewVersions.set("ae-liquid", "liquid-clock-v2");
+mediaPreviewVersions.set("ae-sliding-film", "sliding-clock-v2");
 mediaPreviewVersions.set("ae-ripple-prism", "prism-coverage-v1");
-mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v1");
-mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v1");
+mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v2");
+mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v2");
+
+for (const id of [
+	"ae-airplane-ascent",
+	"ae-balloon-party",
+	"ae-chalk-wipe",
+	"ae-cherry-blossom",
+	"ae-flower-burst",
+	"ae-frame-border",
+	"ae-light-dissolve",
+	"ae-paper-curl",
+	"ae-paper-unfold",
+	"ae-pixel-interference",
+	"ae-pop-flash",
+	"ae-sakura-flutter",
+	"ae-scattered-snow",
+	"ae-tilt-reveal",
+]) {
+	mediaPreviewVersions.set(id, "composition-time-v1");
+}
+for (const id of [
+	"ae-bounce-glow",
+	"ae-cloud-trail",
+	"ae-neon-flash-ii",
+	"ae-page-drop",
+	"ae-ripple-glitch",
+]) {
+	mediaPreviewVersions.set(id, "graph-precision-v1");
+}
+mediaPreviewVersions.set("ae-photo-camera", "shutter-coverage-v1");
+mediaPreviewVersions.set("ae-snapshot-push", "shutter-precision-v1");
+mediaPreviewVersions.set("ae-spring-flowers", "flower-contour-v1");
+mediaPreviewVersions.set("seq-tunnel", "tunnel-sampling-v1");
+
+function fileRevision({ stats }: { stats: import("node:fs").BigIntStats }) {
+	return [stats.dev, stats.ino, stats.size, stats.mtimeNs].map(String);
+}
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
@@ -316,12 +372,34 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	const file = mediaPath({ id });
 	// Import replaces the archive atomically. An unchanged source ID can still have new pixels.
 	const stats = fs.lstatSync(file, { bigint: true });
-	return [
+	const key = [
 		id,
 		mediaPreviewVersions.get(id) ?? "rgba8-q4-texel",
-		String(stats.dev),
-		String(stats.ino),
-		String(stats.size),
-		String(stats.mtimeNs),
+		...fileRevision({ stats }),
 	];
+	if (id !== "ae-fusion-iris" && id !== "ae-wave-blur") return key;
+	const candidate = directory.localPath({ id });
+	if (candidate === file) return key;
+
+	// The host validates the optional graph textures. Track both inputs without
+	// inflating the archive on the editor thread.
+	try {
+		const local = fs.lstatSync(candidate, {
+			bigint: true,
+			throwIfNoEntry: false,
+		});
+		if (
+			local?.isFile() &&
+			local.size > stats.size &&
+			local.size <= 512n * 1024n
+		) {
+			key.push(
+				id === "ae-wave-blur" ? "warp-uv" : "aperture",
+				...fileRevision({ stats: local })
+			);
+		}
+	} catch {
+		// An unreadable user directory must not disable the bundled graph.
+	}
+	return key;
 }

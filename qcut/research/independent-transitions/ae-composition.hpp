@@ -5,7 +5,9 @@
 #include "ae-layers.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-composition-clock.hpp"
 #include "ae-composition-graph.hpp"
+#include "ae-shutter-projection.hpp"
 #include "sampling-rgba8.hpp"
 #include <cstring>
 
@@ -22,6 +24,25 @@ class Composition {
   std::vector<std::uint8_t> scratch_;
   double duration_, trim_;
   std::vector<MediaArchive::Texture> textures_;
+
+  void restoreTextureCut() {
+    if (group_.base != "clear" || group_.layers.size() < 2) return;
+    auto& a = group_.layers[0];
+    auto& b = group_.layers[1];
+    if (a.source != "A" || b.source != "B" || a.stop != b.start || a.stop <= a.start) return;
+
+    // These packs flattened a single blend into two half-open layers. Both
+    // texture slots are bound on the shared tick, with the source over the base.
+    const auto id = archive_.preset(), hash = archive_.version();
+    const bool sourceA =
+        (id == "ae-bamboo-leaves" && hash == "a6c9af7926ba3f97fade35cf442475c4") ||
+        (id == "ae-tide" && hash == "b77e37a18f3585abd53dead53f534075") ||
+        (id == "ae-newspaper" && hash == "20a372116c0d8ced39315cffbe3d198f");
+    const bool sourceB = id == "ae-flame-burst" && hash == "6c223a9f7f1216650392eddb33ea47c1";
+    if (!sourceA && !sourceB) return;
+    a.stop = std::nextafter(a.stop, std::numeric_limits<double>::infinity());
+    if (sourceA) std::swap(a, b);
+  }
 
   Pixels fetch(const MediaLayer& layer, double time) {
     auto& tex = textures_[layer.texture];
@@ -40,7 +61,7 @@ class Composition {
     std::vector<AxisTap> taps(count);
     for (std::size_t i = 0; i < count; ++i) {
       const float uv = map((i + .5f) / count);
-      const float at = std::nearbyint(uv * extent * 256) / 256 - .5f;
+      const float at = plateCoordinate(uv, extent) - .5f;
       const float texel = std::min(float(extent - 1), std::max(0.f, at));
       taps[i] = {uv, std::size_t(texel), std::size_t(std::ceil(texel))};
     }
@@ -76,6 +97,9 @@ class Composition {
   // bilinear footprint filter to themselves; everything else still uses samplePlate.
   void drawUpright(const Sampler& size, Pixels data, const LayerMapping& mapping, bool clip,
                    Output out, float opacity, BlendMode blend) const {
+    // The v1 archive stores the packed video as RGBA without a layout tag.
+    const bool packedSeam = archive_.preset() == "ae-airplane-ascent" &&
+        archive_.version() == "57db151e13d45720fcac6203ba5c2e13" && image_.width > size.width;
     const auto columns = axisTaps(image_.width, size.width, [&](float u) { return mapping.map(u, .5f).u; });
     const auto rows = axisTaps(image_.height, size.height, [&](float v) { return mapping.map(.5f, v).v; });
     parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
@@ -90,6 +114,12 @@ class Composition {
             placeTexel(out, offset, clear.data(), opacity, blend);
             continue;
           }
+          if (packedSeam && uv.u >= 0 && uv.u <= 1 &&
+              (uv.u * size.width < .5f || uv.u * size.width > size.width - .5f)) {
+            const auto pixel = samplePackedEdge(size, data, uv);
+            storeColor(out, offset, composite(readColor(out, offset), pixel, opacity, blend));
+            continue;
+          }
           const auto left = columns[x].first * 4, right = columns[x].last * 4;
           const auto same = [&](const std::uint8_t* texel) { return std::memcmp(top + left, texel, 4) == 0; };
           if (same(top + right) && same(bottom + left) && same(bottom + right)) {
@@ -102,7 +132,35 @@ class Composition {
     });
   }
 
-  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, bool isolated) {
+#ifdef QCUT_METAL_AE_MOTION
+  bool projectOverlay(const MediaLayer& layer, const Sampler& texture, Pixels data,
+                      Output out, double time) const {
+    const auto& motion = layer.motion;
+    const double aspect = double(image_.width) / image_.height;
+    const double distance = aspect / std::tan(39.6 * std::numbers::pi / 360);
+    const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+    const float angle = fovy * std::numbers::pi / 360;
+    ShutterProjection camera;
+    camera.projection = inversePanelProjection(std::cos(angle) / std::sin(angle), float(aspect));
+    camera.twoSided = 1;
+    camera.taps = 1;
+    const float width = motion ? motion->width : 1, height = motion ? motion->height : 1;
+    const float scale = motion ? motion->scale.at(time) : 1;
+    const float half = motion ? motion->angle.at(time) * std::numbers::pi / 360 : 0;
+    const float z = std::sin(half), cosine = 1 - 2 * z * z, sine = 2 * z * std::cos(half);
+    // Parent translation rounds in the 1080-unit design square before projection.
+    const float x = motion ? (motion->panX.at(time) + .5) * 1080 : 540;
+    const float y = motion ? (motion->panY.at(time) + .5) * 1080 : 540;
+    auto& frame = camera.frames.front();
+    frame.right = {scale * cosine * width * float(aspect), -scale * sine * width * float(aspect), 0, 0};
+    frame.up = {scale * sine * height, scale * cosine * height, 0, 0};
+    frame.center = {float((x / 540. - 1) * aspect), float(1 - y / 540.), -float(distance), 1};
+    return camera.metal(texture, data, image_, out, out);
+  }
+#endif
+
+  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, const MediaGroup& group) {
+    const bool isolated = group.base == "clear" && group.layers.size() == 1;
     const float opacity = layer.opacity(time);
     if (opacity == 0 || (layer.motion && layer.motion->scale.at(time) < .0001f)) return;
     const auto& filter = layer.filter;
@@ -174,10 +232,15 @@ class Composition {
       if (layer.crop == "split") checkMedia(size->width % 2 == 0);
       data = fetch(layer, time);
     }
+#ifdef QCUT_METAL_AE_MOTION
+    if (!isolated && opacity == 1 && layer.cameraOverlay(time) &&
+        projectOverlay(layer, *size, data, out, time)) return;
+#endif
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
-    // A single faded plate reaches RGBA8 only after opacity is applied.
-    if (isolated && paint && opacity < 1 && layer.blend == BlendMode::Normal &&
+    // A projected video can sample RGB under zero alpha next to a covered texel.
+    // Blending it onto clear here would erase that color before projection.
+    if (isolated && paint && (opacity < 1 || group.videoPlate) && layer.blend == BlendMode::Normal &&
         filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
         layer.postScale == 1 && layer.unmultUpper == 0) {
       parallelPass(image_, out, [&](float x, float y, std::size_t) {
@@ -189,14 +252,19 @@ class Composition {
       });
       return;
     }
-    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
-        mapping.rotation % 180 == 0 && layer.postScale == 1 && layer.unmultUpper == 0) {
+    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion &&
+        !layer.projectedSequence && !mapping.split && mapping.rotation % 180 == 0 &&
+        layer.postScale == 1 && layer.unmultUpper == 0) {
       drawUpright(*size, data, mapping, clip, out, opacity, layer.blend);
       return;
     }
+    const bool direct = !isolated && layer.frameOverlay();
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
-      return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
+      if (clip && !uv.inside()) return Color{};
+      // A frame overlay retains the sampler's four fractional bits until the blend.
+      if (direct) return rgba8::sampleBytesXY(*size, data, uv.u * size->width, uv.v * size->height);
+      return samplePlate(*size, data, uv, mapping.split);
     };
     const auto unmult = [&](Color pixel) {
       if (layer.unmultUpper > 0) {
@@ -276,18 +344,9 @@ class Composition {
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
                textures >= 0 && textures <= (group_.base == "graph" ? static_cast<int>(TextureUsage{}.size()) : 10));
-    // These legacy graphs disagree with their native composition clocks in
-    // opposite directions. A 10 µs offset can cross a keyframe boundary.
-    if (group_.base == "graph" && layers == 11 && textures == 1) {
-      if (archive_.preset() == "ae-sliding-film" && archive_.version() == "078e7d146770d27b34055c56ae547eea" &&
-          duration_ == 2 && trim_ == 0) {
-        trim_ = 1e-5;
-      }
-      if (archive_.preset() == "ae-liquid" && archive_.version() == "4f3d7423079853528cb5b026ec8badc2" &&
-          duration_ == 1.24 && trim_ == 1e-5) {
-        trim_ = 0;
-      }
-    }
+    const CompositionClock clock{archive_.preset(), archive_.version(), group_.base,
+                                 duration_, layers, textures};
+    trim_ = clock.endTrim(trim_);
     const float aspect = float(width) / height;
     TextureUsage used{};
     if (group_.base == "graph") {
@@ -296,6 +355,7 @@ class Composition {
       checkMedia(textures > 0 && (group_.base == "A" || group_.base == "B" || group_.base == "clear"));
       group_.read(archive_, layers, textures, aspect, used);
       checkMedia(!group_.layers.empty());
+      restoreTextureCut();
     }
     checkMedia(std::count(used.begin(), used.end(), true) <= (graph_ ? 6 : 4));
     std::size_t pixels = 0;
@@ -306,7 +366,7 @@ class Composition {
     }
     // Graphs can split a plate across additional masks within the same decoded budget.
     checkMedia(pixels <= 4u * 4096 * 4096);
-    if (graph_) graph_->readShadows(archive_);
+    if (graph_) graph_->readExtensions(archive_);
     archive_.finishIndex();
   }
 
@@ -324,8 +384,7 @@ class Composition {
 #endif
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
-      const bool isolated = group.base == "clear" && group.layers.size() == 1;
-      for (const auto& layer : group.layers) draw(layer, left, right, target, t, isolated);
+      for (const auto& layer : group.layers) draw(layer, left, right, target, t, group);
     };
     const double previous = at(std::max(0., progress - step_));
     const auto field = [&](const MediaLayer& layer, double t, const Sampler& size, Output dst) {

@@ -1,6 +1,7 @@
 #include "video-transition-probe.h"
 
 #include "transition-probe.h"
+#include "transition-texture-view.h"
 
 #include <cmath>
 #include <cstddef>
@@ -157,8 +158,9 @@ RawVideoTransitionResult renderRawVideoTransition(
 
   std::vector<std::uint8_t> frameA(frameBytes);
   std::vector<std::uint8_t> frameB(frameBytes);
+  TransitionTextureView textures(request.packagePath);
   TransitionPixelSession transitionSession(
-      request.runtimeRoot, request.packagePath, request.width, request.height);
+      request.runtimeRoot, textures.path(), request.width, request.height);
   const std::size_t prefixFrames = inputAFrames - framesBeforeCut;
   copyFrames(inputA, output, frameA, prefixFrames, "raw input A");
   readFrame(inputB, frameB, "raw input B transition head");

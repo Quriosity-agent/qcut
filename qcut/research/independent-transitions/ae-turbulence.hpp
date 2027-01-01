@@ -1,8 +1,10 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 #include "ae-transform.hpp"
 #include "sampling-rgba8.hpp"
+#include <optional>
 
 namespace qcut::transitions::ae {
 
@@ -12,6 +14,11 @@ struct Turbulence {
   float complexity = 1;
   bool pinEdges = false;
   float offsetY = 0;
+  enum class Accumulation { Signed, Unit };
+  Accumulation accumulation = Accumulation::Signed;
+
+  enum class WarpOrigin { Texel, Bottom, Top };
+  WarpOrigin origin = WarpOrigin::Texel;
 
   using Pair = std::array<float, 2>;
 
@@ -54,20 +61,37 @@ struct Turbulence {
     std::vector<int> coordinates;
     std::vector<Cell> cells;
 
-    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect, float offset = 0) {
+    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect,
+         float offset = 0, const RasterGrid* raster = nullptr) {
       // Recover the integer plane width before folding the two reciprocals.
       // Multiplying by inverse aspect instead moves the high octaves at HD sizes.
       const float width = std::round(length / aspect);
       constexpr float rate = 1.f / 56;
       const float scale = vertical ? width * (100 * ((1.f / length) * rate)) : 100 * rate;
+      // In the dust field the final octave scale and lattice frequency multiply
+      // before the coordinate. Rounding that product later moves packed byte carries.
+      const bool fold = raster && octave > 0;
+      const float frequency = extent * .01f;
+      const int steps = fold ? octave - 1 : octave;
+      const auto position = [&](int i) {
+        if (!raster) {
+          const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
+          return std::fma(uv - offset, 1 / pitch, -10.f);
+        }
+        // A bottom-up pass centers the corrected aspect before zoom. An ULP
+        // at the first octave can carry the packed low byte into the high byte.
+        const float uv = vertical ? raster->rows.at(length - 1 - i)[0] : raster->columns.at(i)[0];
+        const float centered = std::fma(uv - offset, aspect, -.5f) + .5f;
+        return std::fma(centered, (1 / pitch) / aspect, -10.f);
+      };
       for (int i = 0; i < length; ++i) {
-        const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
-        float p = std::fma(uv - offset, 1 / pitch, -10);
-        for (int k = 0; k < octave; ++k) {
+        float p = position(i);
+        for (int k = 0; k < steps; ++k) {
           const float centered = std::fma(p, aspect, -.5f);
           p = (centered + .5f) * scale;
         }
-        p *= extent * .01f;
+        if (fold) p = (std::fma(p, aspect, -.5f) + .5f) * (scale * frequency);
+        else p *= frequency;
         const int left = int(std::floor(p));
         const float t = p - left;
         if (coordinates.empty() || coordinates.back() < left) coordinates.push_back(left);
@@ -85,11 +109,11 @@ struct Turbulence {
     std::vector<std::array<Pair, 2>> field;
 
     Octave(const Sampler& plane, float pitch, float evolution, int level, float gain,
-           Gradient sampleGradient = gradient, float offsetY = 0)
+           Gradient sampleGradient = gradient, float offsetY = 0, const RasterGrid* raster = nullptr)
         : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
-            level, false, 1),
+            level, false, 1, 0, raster),
           y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
-            level, true, float(plane.height) / plane.width, offsetY),
+            level, true, float(plane.height) / plane.width, offsetY, raster),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
@@ -129,28 +153,50 @@ struct Turbulence {
     }
   };
 
-  void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient) const {
+#ifdef QCUT_METAL_AE_MOTION
+  bool metalWarp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
+                 Pixels field, float scale) const;
+  bool metalDisplacement(const Sampler& plane, Output out, const RasterGrid& grid) const;
+#endif
+
+  void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient,
+                    bool foldFrequency = false) const {
     if (!std::isfinite(complexity) || !std::isfinite(pitch) || pitch < .01f ||
         !std::isfinite(evolution))
       throw std::invalid_argument("Invalid turbulence field");
     const float levels = std::clamp(complexity, 1.f, 10.f);
     std::vector<Octave> octaves;
-    float norm = 0;
+    const bool unit = accumulation == Accumulation::Unit;
+    std::optional<RasterGrid> raster;
+    if (foldFrequency) raster.emplace(plane);
+#ifdef QCUT_METAL_AE_MOTION
+    if (raster && unit && sampleGradient == gradient && metalDisplacement(plane, out, *raster)) return;
+#endif
+    float norm = 0, weight = 1;
     for (int i = 0; i < levels; ++i) {
-      const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
-      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY);
+      const float gain = std::min(1.f, levels - i) * (unit ? weight : std::pow(.6f, float(i)));
+      weight *= .6f;
+      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY,
+                           raster ? &*raster : nullptr);
       norm += gain;
     }
+    const float reciprocal = 1 / norm;
     parallelPass(plane, out, [&](float x, float y, std::size_t) {
       Pair sum{};
       for (const auto& octave : octaves) {
         const auto n = octave.sample(int(x), int(plane.height - y));
-        for (int axis = 0; axis < 2; ++axis) sum[axis] += n[axis] * octave.weight;
+        for (int axis = 0; axis < 2; ++axis) {
+          const float value = unit ? .5f + n[axis] * .5f : n[axis];
+          sum[axis] += value * octave.weight;
+        }
       }
       Color pack{};
       for (int axis = 0; axis < 2; ++axis) {
         // Each displacement occupies two UNORM8 channels before upsampling.
-        const float encoded = (.5f + sum[axis] / norm * .5f) * 255;
+        // Unit-range octaves round before weighting. Normalizing only once at
+        // the end can carry a packed low byte into its neighbour.
+        const float value = unit ? sum[axis] * reciprocal : .5f + sum[axis] / norm * .5f;
+        const float encoded = value * 255;
         pack[2 * axis] = std::floor(encoded);
         pack[2 * axis + 1] = fraction(encoded) * 255;
       }
@@ -158,26 +204,48 @@ struct Turbulence {
     });
   }
 
-  void draw(const Sampler& image, Pixels src, Output out, std::vector<std::uint8_t>& scratch) const {
+  void draw(const Sampler& image, Pixels src, Output out, std::vector<std::uint8_t>& scratch,
+            bool foldFrequency = false) const {
     if (amount == 0) {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
     const Sampler plane(std::max(1.f, image.width * quality), std::max(1.f, image.height * quality));
     scratch.resize(plane.width * plane.height * 4);
-    displacement(plane, scratch);
+    displacement(plane, scratch, gradient, foldFrequency);
     const float scale = amount * 3 * std::min(image.width, image.height) *
                         std::clamp(pitch, .01f, 1.f);
     warp(image, src, out, plane, scratch, scale, image);
   }
 
+  // The raster shader folds in normalized space, before the texture unit snaps
+  // the sample to 1/256 texel. A mathematically equivalent fmod can miss a carry.
+  static float mirrorDisplacement(float uv, float high, float low, float gain) {
+    const float delta = std::fma(low / 255, 1.f / 255, high / 255 - .5f);
+    return std::abs(2 * fraction(std::fma(delta, gain, uv) * .5f + .5f) - 1);
+  }
+
   void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
             Pixels scratch, float scale, const Sampler& source) const {
+#ifdef QCUT_METAL_AE_MOTION
+    if (origin != WarpOrigin::Texel && source.width == image.width && source.height == image.height &&
+        metalWarp(image, src, out, plane, scratch, scale)) return;
+#endif
+    std::optional<RasterGrid> grid;
+    if (origin != WarpOrigin::Texel && reflect && !pinEdges) grid.emplace(image);
+    const float gainX = scale / image.width, gainY = scale / image.height;
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       // Keep snapped coordinates in texels. Normalising a second time can
       // flip a four-bit tie in the high byte and displace a sharp edge.
       const auto n = rgba8::sampleBytesXY(plane, scratch, x * plane.width / image.width,
                                           y * plane.height / image.height);
+      if (grid) {
+        const auto st = grid->seed(std::size_t(x), std::size_t(y), origin == WarpOrigin::Top);
+        const float u = mirrorDisplacement(st.u, n[0], n[1], gainX);
+        const float v = mirrorDisplacement(st.v, n[2], n[3], gainY);
+        return quantizePlate(source.sampleXY(src, plateCoordinate(u, source.width),
+                                            source.height - plateCoordinate(v, source.height)));
+      }
       UV uv{(x + scale * ((n[0] + n[1] / 255) / 255 - .5f)) / image.width,
             (y - scale * ((n[2] + n[3] / 255) / 255 - .5f)) / image.height};
       if (pinEdges) {

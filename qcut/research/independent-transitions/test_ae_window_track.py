@@ -48,6 +48,22 @@ void keys(std::ostream& out, double begin, double end, double first, double last
   line(out, {end, last, 0, e.x1, e.y1, e.x2, e.y2});
 }
 
+AnimatedWindow decode(const std::string& text, const std::string& name = "ae-probe",
+                      const std::string& version = std::string(32, '0')) {
+  std::ostringstream head;
+  head << "QCUTAE1 " << name << " " << version << ' ' << 128 + text.size();
+  std::string title = head.str();
+  title.resize(127, ' ');
+  std::ofstream file(name + ".qcae", std::ios::binary);
+  file << title << '\n' << text;
+  file.close();
+  MediaArchive archive(name);
+  AnimatedWindow window;
+  window.read(archive);
+  archive.finishIndex();
+  return window;
+}
+
 AnimatedWindow load(const Card& card, bool animateFeather = false, bool hold = false) {
   const double begin = start - card.lead, end = stop + card.lead;
   const Spot a = parentFrom, b = card.parentStop;
@@ -70,19 +86,7 @@ AnimatedWindow load(const Card& card, bool animateFeather = false, bool hold = f
   else line(body, {0, card.feather});
   // Opacity and a crop that keeps everything.
   for (double value : {1., 0., 0., 1., 1.}) line(body, {0, value});
-  const std::string text = body.str();
-  std::ostringstream head;
-  head << "QCUTAE1 ae-probe " << std::string(32, '0') << ' ' << 128 + text.size();
-  std::string title = head.str();
-  title.resize(127, ' ');
-  std::ofstream file("ae-probe.qcae", std::ios::binary);
-  file << title << '\n' << text;
-  file.close();
-  MediaArchive archive("ae-probe");
-  AnimatedWindow window;
-  window.read(archive);
-  archive.finishIndex();
-  return window;
+  return decode(body.str());
 }
 
 WindowPose pose(const AnimatedWindow& window, double t, bool backing = false) {
@@ -120,6 +124,16 @@ bool follows(const AnimatedWindow& window, const Card& card, double t, double ch
 void padding(const Card& card) {
   const auto window = load(card);
   for (double t : {1., 0., 3.}) assert(pose(window, t).localPadding);
+}
+
+void inflated(const Card& card) {
+  auto window = load(card);
+  const auto before = pose(window, 1);
+  assert(before.degrees == 0 && before.horizontalFov == 0);
+  window.inflatedPlate = true;
+  const auto after = pose(window, 1);
+  assert(after.localPadding && after.horizontalFov == 39.6);
+  assert(after.cx == before.cx && after.cy == before.cy);
 }
 
 void childPath(const Card& card) {
@@ -263,11 +277,63 @@ void seeking(const Card& card) {
   }
 }
 
+void anchoredStrip(bool known) {
+  std::ostringstream data;
+  data.precision(17);
+  line(data, {8 | 16 | 1});  // Moving parent anchor, scaled inset card.
+  line(data, {1});
+  line(data, {0, 1, .6, 0, .3, 1, .5, .5, .5, .5, -.5, .5, -.5, .5});
+  line(data, {0, .6});
+  keys(data, 0, 1, .5, .75, {.4, 0, .6, 1});
+  for (double value : {.5, 1., .75, 0., 45., 0., 1., 0., 0., 1., 1.})
+    line(data, {0, value});
+  const auto card = decode(data.str(), "ae-carousel-click",
+                           known ? "a1e04b9df980c4ab6e328845640f01b5" : std::string(32, '0'));
+  assert(card.center.has_value() == known);
+  for (const auto size : {Sampler{180, 320}, Sampler{256, 144}}) {
+    const auto p = card.placement(size, 1, 0.f, 1, false);
+    assert(p.parentCamera.has_value() == known);
+    assert(p.bottomUp == known && p.bottomTexture == known);
+    if (!known) continue;
+    const auto lead = card.placement(size, -1, 0.f, 1, false);
+    assert(lead.bottomUp && !lead.bottomTexture);
+    // Parent anchor at 1280, child at 320 and uniform parent scale of 60%.
+    assert(matches(p.parentCamera->x, -.9 * size.width / size.height));
+    assert(matches(p.parentCamera->y, 0));
+    assert(matches(p.parentCamera->width, .6));
+    // Normalize the child percentage before multiplying by the parent's scale.
+    assert(p.parentCamera->height == .6f * .75f);
+    assert(matches(p.horizontalFov, 39.6));
+  }
+}
+
+void portrait(bool known) {
+  std::ostringstream data;
+  data.precision(17);
+  line(data, {5});
+  line(data, {.5, 1});
+  for (double coordinate : {.5532407407407408, .8285114457875})
+    keys(data, .4, .6, coordinate, coordinate, {.71, .71, .29, .29});
+  for (double value : {.55, .55, 11., 50., 2., 1., 0., 0., 1., 1.})
+    line(data, {0, value});
+  const auto card = decode(data.str(), "ae-trending-stickers",
+                           known ? "64a3b2e735262ad491dabe9c7d2bba79" : std::string(32, '0'));
+  const auto p = pose(card, .541666);
+  assert(p.localPadding == known);
+  assert(p.horizontalFov == (known ? 39.6 : 0));
+  if (known) {
+    // Translation of the stationary, bottom-anchored card in camera space.
+    assert(matches(2 * (p.cx - .5) * 16 / 9, .29423252));
+    assert(matches(1 - 2 * p.cy, -.11710376));
+  }
+}
+
 int main(int argc, char** argv) {
   assert(argc == 3);
   const std::string_view name = argv[1], axis = argv[2];
   const Card card{axis == "cx"};
   if (name == "padding") padding(card);
+  else if (name == "inflated") inflated(card);
   else if (name == "child path") childPath(card);
   else if (name == "inset") inset(card);
   else if (name == "boundary") boundary(card);
@@ -275,6 +341,8 @@ int main(int argc, char** argv) {
   else if (name == "stationary") stationaryEdge(card);
   else if (name == "feather") featherOffset(card);
   else if (name == "controls") controls(card);
+  else if (name == "strip") anchoredStrip(card.across);
+  else if (name == "portrait") portrait(card.across);
   else if (name == "seeking") seeking(card);
   else return 2;
 }
@@ -293,8 +361,8 @@ class WindowTrackTests(unittest.TestCase):
                 input=PROBE, text=True, check=True, timeout=90, cwd=directory,
             )
             media = {**os.environ, "QCUT_TRANSITION_MEDIA_ROOT": directory}
-            for name in ("padding", "child path", "inset", "boundary", "endpoints", "controls",
-                         "feather", "stationary", "seeking"):
+            for name in ("padding", "inflated", "child path", "inset", "boundary", "endpoints", "controls",
+                         "feather", "stationary", "portrait", "strip", "seeking"):
                 for axis in ("cx", "cy"):
                     with self.subTest(name, axis=axis):
                         run = subprocess.run([binary, name, axis], cwd=directory, env=media,

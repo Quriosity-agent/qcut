@@ -54,7 +54,8 @@ inline std::optional<Track<2>> pairedWindowCenter(std::span<const Segment<1>> xs
 // A child that moves along one axis follows a straight spatial path, not a scalar ease.
 // Its handles sit a sixth of the way in from both keys.
 inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
-                                                     const AnimatedValue& y) {
+                                                     const AnimatedValue& y,
+                                                     double units = 1080) {
   const bool alongX = x.animated();
   if (alongX == y.animated()) return std::nullopt;
   const double fixed = (alongX ? y : x).value(0);
@@ -70,7 +71,7 @@ inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
     Segment<2> step{key.start, key.end, place(from), place(to), key.easing, key.hold};
     // The path solver would clamp an overshooting step, so that one keeps its scalar ease.
     if (!key.hold && from != to && !overshoots(key.easing)) {
-      step.path.emplace(step.from, place(from + handle), place(to - handle), step.to, 1080);
+      step.path.emplace(step.from, place(from + handle), place(to - handle), step.to, units);
       curved = true;
     }
     points.push_back(std::move(step));
@@ -81,6 +82,7 @@ inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
 }
 
 struct AnimatedWindow {
+  static constexpr double kPanelFov = 39.6;
   AnimatedValue cx, cy, width, height, degrees, radius, feather, opacity;
   AnimatedValue left, top, right, bottom;
   std::optional<Track<2>> path, center;
@@ -89,14 +91,33 @@ struct AnimatedWindow {
   std::optional<Track<2>> parentPath;
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
+  bool softKey = false, videoPlate = false, inflatedPlate = false, anchoredStrip = false;
+  bool printSurface = false;
   float anchorX = .5f, anchorY = .5f;
-  bool inner = false, mirror = false;
+  bool inner = false, mirror = false, portraitCard = false;
+
+  double designUnits() const { return anchoredStrip ? 1280 : 1080; }
 
   // An upright card on a path below a scaled parent. Callers still check for its mask.
   bool uprightScaledCard() const {
     return path && parentScale && !parentPath && !tilt && !mirror && !localPadding &&
            !halfOpen && anchorX == .5f && anchorY == .5f && !degrees.animated() &&
            degrees.value(0) == 0;
+  }
+
+  // Early flipping-card packs retained the temporal ease but reduced a 3D
+  // position to X. Restore its spatial handles in the 1280-unit composition.
+  void restoreFlipPath() {
+    const auto keys = cx.segments();
+    if (keys.size() != 1 || cy.animated() || cy.value(0) != .5) return;
+    const auto& key = keys.front();
+    if (key.hold || key.start != .125 || key.end != .791667 ||
+        std::abs(key.from[0] - 2006. / 1280) > 1e-12 || key.to[0] != .5) return;
+    auto point = [](double x) { return Point<2>{x / 1280 * 1080, 540}; };
+    Segment<2> step{key.start, key.end, point(2006), point(640), key.easing};
+    step.path.emplace(step.from, point(1896.59917449951), point(652.176072120667), step.to);
+    path.emplace(std::vector<Segment<2>>{std::move(step)});
+    cx = cy;  // Both scalar offsets stay centered under the spatial path.
   }
 
   void read(MediaArchive& archive) {
@@ -107,11 +128,16 @@ struct AnimatedWindow {
       archive.record(anchorX, anchorY);
       checkMedia(std::abs(anchorX) <= 8 && std::abs(anchorY) <= 8);
     }
-    if (flags & 8) path = readSpatialPath(archive, 1080);
+    // This legacy graph folded a moving parent anchor into the child offsets.
+    anchoredStrip = archive.preset() == "ae-carousel-click" &&
+                    archive.version() == "a1e04b9df980c4ab6e328845640f01b5";
+    if (flags & 8) path = readSpatialPath(archive, designUnits());
     localPadding = (flags & 128) != 0;
     halfOpen = (flags & 512) != 0;
     inner = (flags & 1) != 0;
     mirror = (flags & 2) != 0;
+    portraitCard = inner && archive.preset() == "ae-trending-stickers" &&
+                   archive.version() == "64a3b2e735262ad491dabe9c7d2bba79";
     bridgeAtStop = (flags & 32) != 0;
     if (flags & 16) parentScale.emplace().read(archive, 0, 32);
     if (flags & 256) {
@@ -124,6 +150,8 @@ struct AnimatedWindow {
     }
     cx.read(archive, -16, 16, true);
     cy.read(archive, -16, 16, true);
+    if (flags == 65 && archive.preset() == "ae-flipping-flash" &&
+        archive.version() == "3a51e0ef06036df5064fa34aecbb1f4f") restoreFlipPath();
     width.read(archive, 0, 32);
     height.read(archive, 0, 32);
     degrees.read(archive, -36000, 36000, true);
@@ -134,8 +162,8 @@ struct AnimatedWindow {
     if (inner && anchorX == .5f && anchorY == .5f && !path && !parentPath && !parentScale &&
         !mirror && !tilt && !localPadding && !halfOpen)
       center = pairedWindowCenter(cx.segments(), cy.segments());
-    // An outer-masked child keeps its spatial path in frames where an animated mask is zero.
-    // No such path is proven for an inset mask, so that child keeps its scalar position.
+    // The strip's inset and outer cards share spatial position tracks, including
+    // frames where the animated mask is zero. Other inset masks keep scalar motion.
     const auto masks = [](const AnimatedValue& channel) {
       if (!channel.animated()) return channel.value(0) != 0;
       for (const auto& key : channel.segments()) {
@@ -143,11 +171,34 @@ struct AnimatedWindow {
       }
       return false;
     };
-    if (!inner && uprightScaledCard() && (masks(radius) || masks(feather)))
-      center = straightWindowCenter(cx, cy);
+    if ((!inner || anchoredStrip) && uprightScaledCard() && (masks(radius) || masks(feather)))
+      center = straightWindowCenter(cx, cy, designUnits());
+  }
+
+  std::optional<Point<2>> portraitPosition(double t) const {
+    const auto xs = cx.segments(), ys = cy.segments();
+    if (xs.size() != ys.size()) return std::nullopt;
+    // Undo normalized coordinates at the authored precision. A one-ULP error
+    // in a stationary key changes the distance solver's last interval.
+    const auto point = [](double x, double y) {
+      return Point<2>{std::round(x * 1080 * 1e9) / 1e9, std::round(y * 1440 * 1e9) / 1e9};
+    };
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+      const auto& x = xs[i];
+      const auto& y = ys[i];
+      if (t < x.start || t >= x.end || x.hold || y.hold || x.start != y.start || x.end != y.end) continue;
+      const auto a = point(x.from[0], y.from[0]), b = point(x.to[0], y.to[0]);
+      const MotionPath<2, true> motion(a, a, b, b);
+      const auto p = motion.sample(x.easing.sample((t - x.start) / (x.end - x.start)));
+      return Point<2>{p[0] / 1080, p[1] / 1440};
+    }
+    return std::nullopt;
   }
 
   Point<2> originAt(double t) const {
+    if (portraitCard) {
+      if (auto value = portraitPosition(t)) return *value;
+    }
     if (center) return center->at(t).value();
     const Point<2> origin{cx.value(t), cy.value(t)};
     if (!halfOpen || inner || cx.animated() == cy.animated()) return origin;
@@ -173,15 +224,53 @@ struct AnimatedWindow {
     WindowPlacement<Real> pose{Real(origin[0]), Real(origin[1]), Real(width.value(t)),
                                Real(height.value(t)), angle, radius.at(t), feather.at(t),
                                alpha, inner, mirror};
-    pose.localPadding = localPadding;
+    pose.localPadding = localPadding || portraitCard || inflatedPlate;
+    pose.videoPlate = videoPlate && !backing;
+    if (inflatedPlate || pose.videoPlate || (portraitCard && angle != 0)) pose.horizontalFov = kPanelFov;
     pose.halfOpen = halfOpen;
+    pose.softKey = softKey && !backing;
     if (path) {
       const auto position = path->at(t).value();
       // Parent translation and the child path share one rasterization.
-      pose.cx += position[0] / 1080 - .5;
-      pose.cy += position[1] / 1080 - .5;
+      const double units = designUnits();
+      pose.cx += position[0] / units - .5;
+      pose.cy += position[1] / units - .5;
+      if (anchoredStrip && uprightScaledCard()) {
+        // Parent anchor and child position enter separate float transforms.
+        const float scale = float(parentScale->value(t) * 100) / 100;
+        const auto axis = [&](int i, double ratio) {
+          const float child = (origin[i] - .5) * units;
+          const float anchor = .5 * units - position[i];
+          const float a = (2 * child / units - 1) * ratio;
+          const float b = (1 - 2 * anchor / units) * ratio;
+          const float childOffset = a * scale;
+          const float parentOffset = b * scale;
+          return childOffset + parentOffset;
+        };
+        pose.horizontalFov = kPanelFov;
+        pose.bottomUp = true;
+        // The card at the strip origin uses the initial input surface. The remaining
+        // cards are sampled from bottom-origin render targets.
+        pose.bottomTexture = origin[0] != .5 || origin[1] != .5;
+        pose.parentCamera = {axis(0, double(size.width) / size.height), axis(1, -1),
+                             scale * (float(width.value(t) * 100) / 100),
+                             scale * (float(height.value(t) * 100) / 100)};
+      }
     }
-    pose.expanded = path.has_value() || anchorX != .5f || anchorY != .5f;
+    pose.expanded = pose.videoPlate || path.has_value() || anchorX != .5f || anchorY != .5f;
+    const bool flatKey = pose.softKey && !mirror && angle == 0;
+    if ((printSurface || flatKey) && !path && !parentScale && !parentPath && !tilt && !halfOpen &&
+        !inner && anchorX == .5f && anchorY == .5f) {
+      // Flat layers store float positions in a 1080-unit square before camera placement.
+      const double aspect = double(size.width) / size.height;
+      const float x = origin[0] * 1080, y = origin[1] * 1080;
+      pose.parentCamera = {float((x / 540. - 1) * aspect), float(1 - y / 540.),
+                           float(pose.width), float(pose.height)};
+      pose.horizontalFov = kPanelFov;
+      pose.expanded = printSurface;
+      pose.printSurface = printSurface;
+      pose.bottomTexture = flatKey;
+    }
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
     if (center && angle != 0 && (pose.radius || pose.feather)) pose.localPadding = true;
@@ -237,7 +326,7 @@ struct AnimatedWindow {
     }
     const double angle = degrees.value(t);
     // Keep subpixel path coordinates through the rotated card's edge test.
-    if ((path || center) && angle != 0 && !mirror && !tilt && !localPadding && !halfOpen &&
+    if (!portraitCard && (path || center) && angle != 0 && !mirror && !tilt && !localPadding && !halfOpen &&
         !parentScale && !parentPath && alpha == 1) {
       renderWindow(size, front, out, placement(size, t, angle, alpha, backing), scratch);
     } else {

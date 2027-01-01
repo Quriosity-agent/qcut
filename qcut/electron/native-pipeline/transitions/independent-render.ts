@@ -60,13 +60,6 @@ export async function renderIndependentTransition({
 	});
 	if (!preset)
 		throw new Error(`Unknown independent transition: ${request.presetId}`);
-	const hostPreset = bindCameraLayout({
-		preset,
-		layoutSeed: request.layoutSeed,
-		tunnelClock: request.tunnelClock,
-		tweenClock: request.tweenClock,
-		layoutDraws: request.layoutDraws,
-	});
 	if (path.extname(outputPath).toLowerCase() !== ".mp4") {
 		throw new Error("Use an .mp4 output for independent transitions.");
 	}
@@ -82,6 +75,14 @@ export async function renderIndependentTransition({
 	});
 	const frames = Math.round(fps * duration);
 	if (frames < 2) throw new Error("Transition must span at least two frames.");
+	const hostPreset = bindCameraLayout({
+		preset,
+		frames,
+		layoutSeed: request.layoutSeed,
+		tunnelClock: request.tunnelClock,
+		tweenClock: request.tweenClock,
+		layoutDraws: request.layoutDraws,
+	});
 	await Promise.all(
 		[inputA, inputB].map((input) =>
 			validateFilterLabMediaFiles({

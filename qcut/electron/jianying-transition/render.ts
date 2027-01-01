@@ -1,4 +1,4 @@
-import { bindCameraLayout } from "../native-pipeline/transitions/camera-layout.js";
+import { bindTimelineCamera } from "../native-pipeline/transitions/camera-layout.js";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -13,6 +13,10 @@ import {
 	type JianyingTransitionRenderRequest,
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
+import {
+	referenceCommand,
+	transitionBridgeEnvironment,
+} from "./reference-bridge.js";
 import { INDEPENDENT_CATALOG } from "../native-pipeline/transitions/independent-catalog.js";
 import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
 import {
@@ -78,6 +82,7 @@ async function isReadableFile({ filePath }: { filePath: string }) {
 }
 
 async function renderRawTransition({
+	transition,
 	inspection,
 	packagePath,
 	rawInputA,
@@ -88,6 +93,7 @@ async function renderRawTransition({
 	fps,
 	duration,
 }: {
+	transition: JianyingTransitionDefinition;
 	inspection: JianyingRuntimeInspection;
 	packagePath: string;
 	rawInputA: string;
@@ -105,11 +111,20 @@ async function renderRawTransition({
 	const appFrameworks = inspection.appBundlePath
 		? path.join(inspection.appBundlePath, "Contents", "Frameworks")
 		: undefined;
+	const env = transitionBridgeEnvironment({
+		transition,
+		runtimeRoot: inspection.runtimeRootPath,
+	});
+	if (env.JY_TRANSITION_TEXTURE_MODE) env.TMPDIR = path.dirname(rawOutput);
+	const command = await referenceCommand({
+		bridgePath: inspection.bridgePath,
+		env,
+	});
 	await runProcess({
-		command: inspection.bridgePath,
+		command,
 		args: [inspection.runtimeRootPath, "transition-video"],
 		env: {
-			...process.env,
+			...env,
 			DYLD_LIBRARY_PATH: [
 				runtimeFrameworks,
 				appFrameworks,
@@ -258,6 +273,7 @@ async function renderValidatedRawTransition({
 		attempt: number;
 	}): Promise<number> => {
 		await renderRawTransition({
+			transition,
 			inspection,
 			packagePath,
 			rawInputA,
@@ -333,7 +349,13 @@ async function splitRawVideo({
 	]);
 }
 
-function planCut(spec: JianyingTimelineTransitionSpec) {
+function planCut({
+	spec,
+	fps,
+}: {
+	spec: JianyingTimelineTransitionSpec;
+	fps?: number;
+}) {
 	const transition = resolveJianyingTransition({ value: spec.presetId });
 	if (!transition)
 		throw new Error(`Unknown Jianying transition: ${spec.presetId}`);
@@ -353,9 +375,14 @@ function planCut(spec: JianyingTimelineTransitionSpec) {
 	return {
 		spec,
 		transition,
-		preset: preset
-			? bindCameraLayout({ preset, layoutSeed: spec.layoutSeed })
-			: undefined,
+		preset: bindTimelineCamera({
+			preset,
+			settings: spec,
+			frames:
+				fps === undefined
+					? undefined
+					: Math.round((spec.duration ?? transition.defaultDuration) * fps),
+		}),
 	};
 }
 
@@ -489,8 +516,7 @@ export async function renderDesktopTransition({
 	request: JianyingTransitionRenderRequest;
 }): Promise<JianyingTransitionRenderResult> {
 	const { transition, preset } = planCut({
-		presetId: request.presetId,
-		cutTime: 0,
+		spec: { presetId: request.presetId, cutTime: 0 },
 	});
 	if (!preset) return renderJianyingTransition({ request });
 	const result = await renderIndependentTransition({
@@ -681,8 +707,13 @@ export async function renderJianyingTimelineTransitions({
 		throw new Error(`Output already exists: ${outputPath}`);
 	}
 
+	const fps = requirePositiveNumber({
+		value: request.fps ?? 30,
+		label: "FPS",
+		maximum: 240,
+	});
 	const cuts = request.transitions
-		.map(planCut)
+		.map((spec) => planCut({ spec, fps }))
 		.sort((a, b) => a.spec.cutTime - b.spec.cutTime);
 	const native = cuts.filter(({ preset }) => !preset);
 	onProgress({ stage: "inspect", percent: 5, message: "检查转场渲染器" });
@@ -715,11 +746,6 @@ export async function renderJianyingTimelineTransitions({
 			label: "Height",
 			maximum: 16_384,
 		}),
-	});
-	const fps = requirePositiveNumber({
-		value: request.fps ?? 30,
-		label: "FPS",
-		maximum: 240,
 	});
 	const ffmpegPath = getFFmpegPath();
 	if (!native.length && process.platform !== "win32") {

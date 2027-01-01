@@ -118,69 +118,106 @@ afterEach(async () => {
 	);
 });
 
-describe("snapshot transition identity", () => {
-	it("accepts persisted local transition identity", () => {
-		const snapshot = createEmptySnapshot();
-		snapshot.tracks = [
-			{
-				elements: [],
-				id: "main",
-				name: "Main",
-				transitions: [
-					{
-						duration: 1,
-						easing: "linear",
-						engine: "jianying-local",
-						fromElementId: "clip-a",
-						id: "local-transition",
-						packageHash: "a".repeat(64),
-						presetId: "jianying-local-3d-space",
-						toElementId: "clip-b",
-						type: "dissolve",
-					},
-				],
-				type: "media",
-			},
-		];
+function transitionSnapshot({
+	cameraLayout,
+	packageHash = "a".repeat(64),
+}: {
+	cameraLayout?: JsonValue;
+	packageHash?: string;
+}) {
+	return cloneJsonValue({
+		value: {
+			...createEmptySnapshot(),
+			tracks: [
+				{
+					elements: [],
+					id: "main",
+					name: "Main",
+					transitions: [
+						{
+							duration: 1,
+							easing: "linear",
+							engine: "jianying-local",
+							fromElementId: "clip-a",
+							id: "local-transition",
+							packageHash,
+							...(cameraLayout === undefined ? {} : { cameraLayout }),
+							presetId: "jianying-local-3d-space",
+							toElementId: "clip-b",
+							type: "dissolve",
+						},
+					],
+					type: "media",
+				},
+			],
+		},
+	});
+}
 
-		expect(
-			validateSnapshot({
-				path: "$.snapshot",
-				value: snapshot as unknown as JsonValue,
-			})
-		).toEqual(snapshot);
+describe("snapshot transition identity", () => {
+	const path = "$.snapshot";
+	it("accepts persisted local transition identity", () => {
+		const value = transitionSnapshot({});
+		expect(validateSnapshot({ path, value })).toEqual(value);
 	});
 
 	it("rejects malformed local transition package hashes", () => {
-		const snapshot = createEmptySnapshot();
-		snapshot.tracks = [
-			{
-				elements: [],
-				id: "main",
-				name: "Main",
-				transitions: [
-					{
-						duration: 1,
-						easing: "linear",
-						engine: "jianying-local",
-						fromElementId: "clip-a",
-						id: "local-transition",
-						packageHash: "not-a-hash",
-						presetId: "jianying-local-3d-space",
-						toElementId: "clip-b",
-						type: "dissolve",
-					},
-				],
-				type: "media",
-			},
-		];
+		const value = transitionSnapshot({ packageHash: "not-a-hash" });
+		expect(() => validateSnapshot({ path, value })).toThrow(
+			"lowercase hexadecimal hash"
+		);
+	});
 
-		expect(() =>
-			validateSnapshot({
-				path: "$.snapshot",
-				value: snapshot as unknown as JsonValue,
-			})
-		).toThrow("lowercase hexadecimal hash");
+	it.each([
+		{ layoutSeed: 0, tweenClock: "0:1,2:3" },
+		{ layoutSeed: 0xffff_ffff },
+		{ layoutDraws: [0, 0.999], tweenClock: "1:2" },
+		{ layoutDraws: Array(2400).fill(0.25) },
+		{ tweenClock: "0:1,199:60000" },
+	])("preserves valid camera layout %#", (cameraLayout) => {
+		const value = transitionSnapshot({ cameraLayout });
+		expect(validateSnapshot({ path, value })).toEqual(value);
+	});
+
+	const invalidLayouts: JsonValue[] = [
+		null,
+		[],
+		{},
+		{ layoutSeed: 0, localPath: "private" },
+		{ layoutSeed: -1 },
+		{ layoutSeed: 0.5 },
+		{ layoutSeed: 0x1_0000_0000 },
+		{ layoutSeed: "1" },
+		{ layoutSeed: 1, layoutDraws: [0.2] },
+		{ layoutDraws: [] },
+		{ layoutDraws: Array(2401).fill(0) },
+		{ layoutDraws: [0, -0.001] },
+		{ layoutDraws: [1] },
+		{ layoutDraws: ["0.5"] },
+		{ layoutDraws: "0.5" },
+		{ tweenClock: 10 },
+		...[
+			"",
+			"0:0",
+			"01:2",
+			"0:01",
+			"1:1,",
+			"1:1,1:2",
+			"2:1,1:2",
+			"1:2,2:2",
+			"1:3,2:2",
+			"200:1",
+			"1:60001",
+			"1:1,".repeat(500),
+		].map((tweenClock) => ({ tweenClock })),
+	];
+	it.each(
+		invalidLayouts.map((cameraLayout) => ({ cameraLayout }))
+	)("rejects invalid camera layout %#", ({ cameraLayout }) => {
+		const value = transitionSnapshot({ cameraLayout });
+		expect(() => validateSnapshot({ path, value })).toThrow(
+			"$.snapshot.tracks[0].transitions[0].cameraLayout"
+		);
 	});
 });
 

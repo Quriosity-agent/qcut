@@ -88,6 +88,71 @@ class VideoPhaseTests(unittest.TestCase):
         np.testing.assert_array_equal(left + weight, expected)
         self.assertEqual(columns.size, 0)
 
+    def test_soft_matte_resolves_luma_and_chroma_half_steps(self):
+        from ae_video import _decoder
+
+        width, height = 256, 4
+        y = np.full((height, width), 112, np.uint8)
+        u = np.full((height // 2, width // 2), 128, np.uint8)
+        y[:, 1::2] = 205
+        v = u.tobytes()
+        decode = _decoder(width, height, False, soft_key=True)
+        luma = decode(y.tobytes() + u.tobytes() + v)
+        self.assertEqual(luma[0, 1:7:2, 0].tolist(), [220, 220, 219])
+
+        y.fill(112)
+        u[:, 1::2] = 192
+        data = y.tobytes() + u.tobytes() + v
+        self.assertEqual(decode(data)[0, 1:7:2, 2].tolist(), [145, 211, 143])
+        for packed in (True, "full-width"):
+            np.testing.assert_array_equal(
+                _decoder(width, height, packed, soft_key=True)(data),
+                _decoder(width, height, packed)(data),
+            )
+
+    def test_displacement_chroma_rounds_once_per_coefficient(self):
+        from ae_video import _decoder
+
+        neutral = [128] * 4
+        red = bytes([243, 214] + [128] * 14 + neutral + [83, 0, 128, 128])
+        green = bytes([252, 92] + [128] * 14 + [189, 0, 128, 128] + neutral)
+        decode = _decoder(8, 2, False, flow_map=True)
+        self.assertEqual(decode(red)[0, 1].tolist(), [158, 255, 238, 255])
+        self.assertEqual(decode(green)[0, 1].tolist(), [124, 104, 224, 255])
+        matte = _decoder(8, 2, False, soft_key=True)
+        for payload in (red, green):
+            np.testing.assert_array_equal(matte(payload), decode(payload))
+        for packed in (True, "full-width"):
+            np.testing.assert_array_equal(
+                _decoder(8, 2, packed, flow_map=True)(green), _decoder(8, 2, packed)(green)
+            )
+
+    def test_only_the_key_source_uses_matte_sampling(self):
+        from import_ae_media import input_assets
+
+        graph = [
+            dict(id="bg", op="layers", layers=[dict(asset="background.mp4")]),
+            dict(id="plate", op="layers", layers=[dict(asset="flowers.mp4")]),
+            dict(id="key", op="soft-key", inputs=["plate"]),
+            dict(id="inline", op="soft-key"),
+        ]
+        self.assertEqual(input_assets(dict(graph=graph), "soft-key", 0), {"flowers.mp4"})
+
+    def test_particle_opacity_shares_matte_decoding_only_on_the_mask_port(self):
+        from import_ae_media import matte_assets
+
+        graph = [
+            dict(id="plate", op="layers", layers=[dict(asset="main.mp4")]),
+            dict(id="dust", op="layers", layers=[dict(asset="dissolve.mp4"), dict(source="A")]),
+            dict(id="key", op="layers", layers=[dict(asset="chroma.mp4")]),
+            dict(id="sprites", op="dust-disperse", inputs=["plate", "dust"]),
+            dict(id="color", op="soft-key", inputs=["key"]),
+            dict(id="inline", op="dust-disperse", inputs=["plate"]),
+        ]
+        self.assertEqual(matte_assets(dict(graph=graph)), {"dissolve.mp4", "chroma.mp4"})
+        self.assertEqual(matte_assets(dict(graph=graph[:3])), set())
+        self.assertEqual(matte_assets({}), set())
+
     def test_only_the_third_wave_input_supplies_displacement_video(self):
         from import_ae_media import wave_maps
 

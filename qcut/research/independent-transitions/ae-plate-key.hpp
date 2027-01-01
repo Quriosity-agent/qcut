@@ -3,6 +3,7 @@
 #include "ae-layers.hpp"
 #include "ae-chroma-key.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -26,15 +27,15 @@ struct PlateKey {
     parallelPass(image, dst, [&](float x, float y, std::size_t i) {
       auto p = readColor(work, i);
       const auto sample = [&](int dx, int dy) {
-        // The texture unit keeps four fractional bits before the Sobel threshold.
-        const float alpha = image.sampleXY(work, x + delta * dx, y + delta * dy)[3];
-        return std::floor(alpha * 16 + .5f) / 16;
+        return rgba8::filtered(image.sampleXY(work, x + delta * dx, y + delta * dy)[3]);
       };
       const float nw = sample(-1, -1), sw = sample(-1, 1);
       const float ne = sample(1, -1), se = sample(1, 1);
-      const float gx = ne + se - nw - sw + 2 * (sample(1, 0) - sample(-1, 0));
-      const float gy = sw + se - nw - ne + 2 * (sample(0, 1) - sample(0, -1));
-      if (gx * gx + gy * gy > .9f * 255 * 255)
+      // Keep opposite taps paired in normalized space. An exact Sobel tie
+      // can cross the edge threshold when evaluated in byte space.
+      const float gx = (ne - nw) + (se - sw) + 2 * (sample(1, 0) - sample(-1, 0));
+      const float gy = (sw - nw) + (se - ne) + 2 * (sample(0, 1) - sample(0, -1));
+      if (smoothStep(.8f, 1.f, gx * gx + gy * gy) > .5f)
         p[3] = std::min(p[3], 255 * smoothStep(0, edge * 255, average(p)));
       return p;
     });

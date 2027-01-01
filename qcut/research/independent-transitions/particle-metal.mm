@@ -1,5 +1,7 @@
 #include "particle-effect.hpp"
-#include "ae-metal.hpp"
+#include "metal-surfaces.hpp"
+
+#include <limits>
 
 namespace qcut::transitions {
 namespace {
@@ -241,5 +243,214 @@ void ParticleField::render(Pixels a, Pixels b, Output out, double progress) {
     [f.output getBytes:out.data() bytesPerRow:pitch fromRegion:area mipmapLevel:0];
   }
 }
+
+namespace ae {
+
+// This field is immutable across seeks. Compile it only when the dust graph is used.
+bool metalDustField(Output out) {
+  constexpr std::size_t side = 256;
+  if (out.size() != side * side * 4) return false;
+  @autoreleasepool {
+    struct DustField : Compute {
+      DustField() : Compute(@R"(
+float2 dustGradient(float2 cell, float variant) {
+  float2 z = fract(cell * 1324.518f);
+  z += dot(z, z.yx + 22.541f);
+  float phase = fract((z.x + z.y) * z.y);
+  float2 angles;
+  for (int index = 0; index <= 1; ++index) {
+    float2 seed = fract(cell * (17.266f + index + .40155f * variant));
+    seed += dot(seed, seed.yx + 7.717f) * .7f;
+    angles[index] = fract((seed.x + seed.y + .2615f) * seed.x + phase);
+  }
+  float angle = mix(angles.x, angles.y + .5f, smoothstep(0.f, 1.f, phase * .5f)) * 6.28318f;
+  float radius = mix(.85f, 1.f, smoothstep(0.f, 1.f, fract(phase * .3f * 7.6725f)));
+  return radius * float2(cos(angle), sin(angle));
+}
+
+float dustBand(float2 at, float variant) {
+  float2 base = floor(at);
+  float2 d = fract(at), smooth = smoothstep(0.f, 1.f, d);
+  float2 row;
+  for (int i = 0; i <= 1; ++i) {
+    float2 corner = float2(0, i);
+    float left = dot(dustGradient(base + corner, variant), d - corner);
+    corner.x = 1;
+    float right = dot(dustGradient(base + corner, variant), d - corner);
+    row[i] = mix(left, right, smooth.x);
+  }
+  return mix(row[0], row[1], smooth.y);
+}
+
+kernel void dustField(texture2d<float, access::write> out [[texture(0)]],
+                      constant float4& settings [[buffer(0)]],
+                      uint2 pixel [[thread_position_in_grid]]) {
+  float2 p = (float2(pixel.x, 255 - pixel.y) + .5f) / 256 - 10;
+  float2 value = 0;
+  float weight = 1, norm = 0;
+  for (int octave = 0; octave < 8; ++octave) {
+    // Recenter before both uses. Moving this to the end loses a subpixel
+    // when the next octave crosses a power of two.
+    float2 center = fma(p, settings.w, -.5f) + .5f;
+    float2 at = octave ? center * (settings.x * settings.y) : p * settings.x;
+    float2 sample = float2(dustBand(at, 3.11f), dustBand(at, 10.71f));
+    value += (.5f + sample * .5f) * weight;
+    norm += weight;
+    if (octave > 0) p = center * settings.y;
+    weight *= settings.z;
+  }
+  float2 encoded = saturate(value / norm) * 255;
+  float2 high = floor(encoded) / 255, low = fract(encoded);
+  out.write(float4(high.x, low.x, high.y, low.y), pixel);
+}
+)") {}
+      id<MTLComputePipelineState> pipeline = compile(@"dustField");
+    };
+    const DustField gpu;
+    if (!gpu.pipeline || !supportsSharedTextures(gpu.device)) return false;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                  width:side height:side mipmapped:NO];
+    desc.storageMode = MTLStorageModeShared;
+    desc.usage = MTLTextureUsageShaderWrite;
+    auto field = [gpu.device newTextureWithDescriptor:desc];
+    auto cmd = [gpu.queue commandBuffer];
+    auto encoder = [cmd computeCommandEncoder];
+    if (!field || !encoder) return false;
+    // Frequency, octave ratio, persistence and square-pixel aspect.
+    constexpr float settings[] = {7.2f, 100.f * (1.f / 56), .6f, 1.f};
+    [encoder setComputePipelineState:gpu.pipeline];
+    [encoder setTexture:field atIndex:0];
+    [encoder setBytes:settings length:sizeof(settings) atIndex:0];
+    Compute::dispatch(encoder, side, side);
+    if (!Compute::complete(cmd)) return false;
+    [field getBytes:out.data() bytesPerRow:side * 4 fromRegion:MTLRegionMake2D(0, 0, side, side)
+         mipmapLevel:0];
+    return true;
+  }
+}
+
+// The dissolve measures displacement in short-side units. Keep the camera and the
+// 1/256-pixel rasterization on the same device as its flow field.
+bool metalDustSprites(const Sampler& image, Pixels source, Pixels mask, Pixels noise,
+                      Output out, float progress, int columns, int rows) {
+  const auto bytes = image.width * image.height * 4;
+  constexpr std::size_t side = 256;
+  if (source.size() != bytes || mask.size() != bytes || out.size() != bytes ||
+      noise.size() != side * side * 4 || columns <= 0 || rows <= 0 ||
+      std::size_t(columns) * rows > 2'000'000) return false;
+  @autoreleasepool {
+    struct Sprites : Compute {
+      id<MTLRenderPipelineState> pipeline;
+      Sprites() : Compute(@R"(
+// Keep the layer transform uniform even for identity. Folding the map to/from
+// short-side units moves the outer edge of a projected sprite across pixel centers.
+struct DustGrid {
+  float2 size, count;
+  float t, feather, layerScale, offsetX, offsetY;
+};
+struct DustPoint {
+  float4 clip [[position]];
+  float2 center, tile, local;
+  float opacity;
+};
+float2 fromBottom(float2 point) { return float2(point.x, 1.f - point.y); }
+vertex DustPoint dustPosition(uint id [[vertex_id]], uint instance [[instance_id]],
+                              constant DustGrid& g [[buffer(0)]],
+                              constant float4x4& camera [[buffer(1)]],
+                              texture2d<float> src [[texture(0)]],
+                              texture2d<float> mask [[texture(1)]],
+                              texture2d<float> flow [[texture(2)]]) {
+  constexpr sampler wrap(address::repeat, filter::linear);
+  float col = floor(float(instance) / g.count.y);
+  float2 uv = (float2(col, instance - col * g.count.y) + .5f) / g.count;
+  float2 shape = g.size / min(g.size.x, g.size.y);
+  float3 tone = mask.sample(linear, fromBottom(uv), level(0)).rgb;
+  float edge = (1 + g.feather) * g.t;
+  // Preserve RGB accumulation order. A one-ULP luma change can move an
+  // entire sprite edge across a pixel center after the displacement curve.
+  float luma = (.299f * tone.r + .587f * tone.g) + .114f * tone.b;
+  float amount = smoothstep(edge - g.feather, edge, luma);
+  float opacity = pow(amount, .25f);
+  if (src.sample(linear, fromBottom(uv), level(0)).a * opacity < .01f)
+    return {float4(2, 2, 0, 1), 0, 0, 0, 0};
+  float aspect = g.size.x / g.size.y;
+  float2 scale = min(float2(1.f), float2(aspect, 1 / aspect));
+  float4 packed = flow.sample(wrap, fromBottom(uv * scale), level(0));
+  float2 direction = packed.rb + packed.ga / 255.f - .5f;
+  float2 shift = direction / shape * 2.f * pow(float2(1 - amount), float2(.9f, 1.1f));
+  const float2 corners[] = {{1,0}, {1,1}, {0,0}, {0,1}};
+  float2 corner = corners[id];
+  float2 plane = (uv * 2 - 1) * shape;
+  float2 local = plane * g.layerScale + float2(g.offsetX, g.offsetY);
+  float2 base = local / shape + shift;
+  float2 position = (corner * 2 - 1) / g.count + base;
+  float depth = .01f * (shift.x + shift.y);
+  float4 clip = camera * float4(position, depth, 1);
+  clip.x *= aspect;
+  clip.y = -clip.y;
+  return {clip, uv, 1.f / g.count, corner, opacity};
+}
+fragment float4 dustColor(DustPoint particle [[stage_in]], texture2d<float> src [[texture(0)]]) {
+  float2 offset = particle.local - .5f;
+  float4 color = src.sample(linear, fromBottom(particle.center + offset * particle.tile));
+  float rim = smoothstep(.45f, .5f, length(offset));
+  color.a *= particle.opacity * (1 - rim * saturate(20.f * (1 - particle.opacity)));
+  return color;
+}
+)"), pipeline(raster(@"dustPosition", @"dustColor", nil, MTLPixelFormatInvalid, 1,
+                    MetalBlend::Straight)) {}
+    };
+    static const Sprites gpu;
+    if (!gpu.pipeline || !supportsSharedTextures(gpu.device)) return false;
+    auto plate = rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, source);
+    auto matte = rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, mask);
+    auto field = rgbaSurface(gpu.device, Sampler(side, side), MTLTextureUsageShaderRead, noise);
+    auto target = rgbaSurface(gpu.device, image, MTLTextureUsageRenderTarget);
+    if (!plate || !matte || !field || !target) return false;
+    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    auto cmd = [gpu.queue commandBuffer];
+    auto encoder = [cmd renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return false;
+    const float grid[]{float(image.width), float(image.height), float(columns), float(rows),
+                       progress, .3f, 1.f, 0.f, 0.f, 0.f};
+    // The camera keeps X at unity but scales Y and forward by one float epsilon.
+    // Folding this into viewport units changes ties at particle edges.
+    constexpr float axis = 1.f - std::numeric_limits<float>::epsilon();
+    constexpr float distance = 1.733f;
+    const float focal = std::sqrt(3.f);
+    const float aspect = float(image.width) / image.height;
+    const float camera[]{
+        focal / aspect, 0, 0, 0,
+        0, focal * axis, 0, 0,
+        0, 0, 0, -axis,
+        0, 0, .5f, distance * axis,
+    };
+    [encoder setVertexBytes:camera length:sizeof(camera) atIndex:1];
+    [encoder setRenderPipelineState:gpu.pipeline];
+    [encoder setVertexTexture:plate atIndex:0];
+    [encoder setVertexTexture:matte atIndex:1];
+    [encoder setVertexTexture:field atIndex:2];
+    [encoder setVertexBytes:grid length:sizeof(grid) atIndex:0];
+    [encoder setFragmentTexture:plate atIndex:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4
+              instanceCount:columns * rows];
+    [encoder endEncoding];
+    if (!Compute::complete(cmd)) return false;
+    [target getBytes:out.data() bytesPerRow:image.width * 4
+          fromRegion:MTLRegionMake2D(0, 0, image.width, image.height) mipmapLevel:0];
+    // Keep bottom-edge pixel ties in particle space before converting back to top-down rows.
+    const auto pitch = image.width * 4;
+    for (std::size_t j = 0; j < image.height / 2; ++j)
+      std::swap_ranges(out.data() + j * pitch, out.data() + (j + 1) * pitch,
+                       out.data() + (image.height - 1 - j) * pitch);
+    return true;
+  }
+}
+
+}  // namespace ae
 
 }  // namespace qcut::transitions

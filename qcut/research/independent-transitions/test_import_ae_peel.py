@@ -68,6 +68,41 @@ class PeelImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Nonfinite"):
             next(peel_frames(self.root))
 
+    def test_rotated_tangent_and_parallel_normals(self):
+        from import_ae_peel import peel_frames
+
+        lookup = np.zeros((830, 1024, 4), dtype="<f2")
+        lookup[0, :4, 0] = np.arange(4) / 512
+        self.atlas("lookup", lookup)
+        self.atlas("pos", np.zeros((179, 512, 3), dtype="<f2"))
+        rotation = np.zeros((179, 512, 4), dtype="<f2")
+        self.atlas("col", rotation)
+        rotation[0, 0] = [2 ** -.5, 0, 0, 2 ** -.5]
+        rotation[0, 1] = [0, 0, 0, 1]
+        rotation[0, 2] = [0, 2 ** -.5, 0, 2 ** -.5]
+        rotation[0, 3] = [1, 0, 0, 0]
+        self.atlas("rot", rotation)
+        poses = peel_frames(self.root, material=True)
+        pose = next(poses)
+        self.assertEqual(pose.shape, (3178, 33, 4))
+        vertices = pose.view("<f4").reshape(-1, 11)
+        vertex = vertices[0]
+        np.testing.assert_allclose(vertex[3:6], [0, 0, 1], atol=.001)
+        np.testing.assert_allclose(vertex[8:11], [-1, 0, 0], atol=.001)
+        for frame in (vertices, next(poses).view("<f4").reshape(-1, 11)):
+            normals, tangents = frame[:, 3:6], frame[:, 8:11]
+            np.testing.assert_allclose(np.linalg.norm(tangents, axis=1), 1, atol=1e-6)
+            np.testing.assert_allclose(np.sum(normals * tangents, axis=1), 0, atol=1e-6)
+
+    def test_external_normal_texture_alias(self):
+        from import_ae_peel import normal_texture
+
+        self.assertIsNone(normal_texture(self.root))
+        path = self.folder / "texture/Fabric_006_NORM.jpg"
+        path.symlink_to(self.mesh)
+        with self.assertRaisesRegex(ValueError, "path"):
+            normal_texture(self.root)
+
     def test_invalid_vertex_address_and_truncation(self):
         from import_ae_peel import peel_frames
 

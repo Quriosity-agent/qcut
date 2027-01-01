@@ -1,18 +1,13 @@
 """Run the Metal motion and grain passes directly so a shader failure cannot hide behind CPU fallback."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import sys
-import tempfile
 import unittest
 
+from cpp_probe import run_metal_probe
 
-ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
+#include "ae-graph-motion.hpp"
 #include "ae-pan-shutter.hpp"
 #include "ae-split-slide.hpp"
 #include "ae-stretch-shutter.hpp"
@@ -21,38 +16,207 @@ PROBE = r"""
 #include "ae-ring-optics.hpp"
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
+#include "ae-shutter-projection.hpp"
+#include "sequence-pipeline.hpp"
 #import <Metal/Metal.h>
 #include <tuple>
 
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
 
-bool checkDisplacement(const Sampler& grid) {
-  using Offset = std::array<float, 2>;
-  const auto scale = PrintGrain::displacementScale(grid);
-  std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
-  if (metalConvergenceGrain(grid, std::span(field).first(field.size() - 1), 0)) return false;
-  for (float seed : {0.f, 16.667f, 75.f}) {
-    if (!metalConvergenceGrain(grid, field, seed) ||
-        !metalConvergenceGrain(grid, next, seed + 2) ||
-        !metalConvergenceGrain(grid, replay, seed) || field != replay) return false;
-    for (std::size_t y = 0; y < grid.height; ++y) {
-      for (std::size_t x = 0; x < grid.width; ++x) {
-        const std::size_t i = y * grid.width + x;
-        if (field[i][1] != next[i][0]) return false;
-        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
-        for (int k = 0; k < 2; ++k) {
-          const float expected = PrintGrain::displacement(scale, u, v, seed + 2 * k);
-          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected) > .5f) return false;
-        }
+bool checkPlateOrigin() {
+  const Sampler grid(256, 256);
+  ShutterProjection camera;
+  const float distance = camera.setLens(grid, grid, 39.6);
+  camera.taps = 1;
+  camera.twoSided = 1;
+  camera.frames[0] = {{1.11f, 0, 0, 0}, {0, 1.09f, 0, 0}, {0, .02f, -distance, 1}};
+  std::vector<float> red(grid.width * grid.height);
+  std::vector<uint8_t> src(red.size() * 4, 255), base(src.size()), overlay(src.size());
+  for (std::size_t i = 0; i < red.size(); ++i) src[4 * i] = (i * 41 + i / grid.width * 149) % 256;
+  if (!camera.metalRed(grid, src, grid, red) ||
+      !camera.metal(grid, src, grid, overlay, base)) return false;
+  // A direct red sample and an opaque overlay differ only by the render target's quantization.
+  for (std::size_t i = 0; i < red.size(); ++i) {
+    if (!std::isfinite(red[i]) || std::abs(overlay[i * 4] - 255.f * red[i]) > .50002f) return false;
+  }
+  return true;
+}
+
+bool checkProjectedRed(const Sampler& grid) {
+  const Sampler plate(13, 9);
+  std::vector<std::uint8_t> src(plate.width * plate.height * 4, 255);
+  for (std::size_t y = 0; y < plate.height; ++y)
+    for (std::size_t x = 0; x < plate.width; ++x)
+      src[4 * (y * plate.width + x)] = x + 10 * y;
+  ShutterProjection camera;
+  const float aspect = float(grid.width) / grid.height;
+  const float distance = camera.setLens(grid, grid, 39.6);
+  camera.frames[0] = {{aspect, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, -distance, 1}};
+  std::vector<float> red(grid.width * grid.height);
+  if (camera.metalRed(plate, {}, grid, red) || camera.metalRed(plate, src, grid, {}) ||
+      !camera.metalRed(plate, src, grid, red)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) * plate.width / grid.width;
+      const float v = (y + .5f) * plate.height / grid.height;
+      const float expected = rgba8::sampleBytesXY(plate, src, u, v)[0];
+      const float actual = red[y * grid.width + x] * 255;
+      if (!std::isfinite(actual) || std::abs(actual - expected) > .07f) return false;
+    }
+  }
+  return true;
+}
+
+template<class Style>
+bool checkParticle(const Sampler& grid, Style style) {
+  std::vector<float> noise(grid.width * grid.height), replay(noise.size());
+  if (!metalParticleGrain(grid, noise, style) ||
+      !metalParticleGrain(grid, replay, style) || noise != replay) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+      const float expected = PrintGrain::PlateGrain(grid, u, v).particle(style);
+      const float actual = noise[y * grid.width + x];
+      if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return false;
+    }
+  }
+  return true;
+}
+
+bool checkScatterOrigins() {
+  const Sampler layer(7, 1080), grid(7, 367);
+  std::vector<uint8_t> src(layer.width * layer.height * 4), noise(grid.width * grid.height * 4);
+  auto band = noise, footage = noise;
+  // At this scanline the two texture origins resolve a subtexel tie differently.
+  std::fill_n(src.begin() + 619 * 7 * 4, 7 * 4, 255);
+  if (!metalConvergenceScatter(grid, noise, layer, src, band, {}, 1.f) ||
+      !metalConvergenceScatter(grid, noise, layer, src, footage, {}, 1.f, ScatterInput::Footage))
+    return false;
+  for (std::size_t i = 0; i < band.size(); ++i) {
+    const bool lit = i / (4 * grid.width) == 210;
+    if (band[i] != (lit ? 243 : 0) || footage[i] != (lit ? 244 : 0)) return false;
+  }
+  return true;
+}
+
+bool checkScatter(const Sampler& grid) {
+  const Sampler layer(19, 11);
+  std::vector<std::uint8_t> src(4 * layer.width * layer.height), noise(4 * grid.width * grid.height);
+  std::vector<std::uint8_t> out(noise.size());
+  for (std::size_t i = 0; i < src.size(); ++i) src[i] = (i * 31 + 80) % 256;
+  for (std::size_t i = 0; i < noise.size(); ++i) noise[i] = (i * 19 + 23) % 256;
+  constexpr std::array shift{.17f, -.11f, .07f, -.18f};
+  if (metalConvergenceScatter(grid, noise, layer, src, out, shift, 0) ||
+      metalConvergenceScatter(grid, {}, layer, src, out, shift, 1) ||
+      metalConvergenceScatter(grid, noise, layer, {}, out, shift, 1) ||
+      metalConvergenceScatter(grid, noise, layer, src, {}, shift, 1)) return false;
+  if (!metalConvergenceScatter(grid, noise, layer, src, out, shift, 1.2f)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const auto i = 4 * (y * grid.width + x);
+      const float u = .5f + ((x + .5f) / grid.width - .5f - (1 - noise[i] * 2.f / 255) * shift[0] -
+                             shift[2]) / 1.2f;
+      const float v = .5f + ((y + .5f) / grid.height - .5f + (1 - noise[i + 1] * 2.f / 255) * shift[1] +
+                             shift[3]) / 1.2f;
+      const auto expected = (u < 0 || u > 1 || v < 0 || v > 1)
+                                ? Color{} : sequence::toBytes(sequence::sample(layer, src, u, v));
+      for (int c = 0; c < 4; ++c)
+        if (std::abs(out[i + c] - expected[c]) > 1) return false;
+    }
+  }
+  return true;
+}
+
+bool checkFlow(const Sampler& grid) {
+  const Sampler map(5, 5);
+  std::vector<std::uint8_t> flow(map.width * map.height * 4), src(grid.width * grid.height * 4);
+  std::vector<std::uint8_t> out(src.size());
+  for (std::size_t i = 0; i < src.size(); ++i) src[i] = (i * 43 + i / 4) % 256;
+  for (std::size_t i = 0; i < flow.size() / 4; ++i) {
+    flow[i * 4] = 60 * (i % map.width);
+    flow[i * 4 + 1] = 60 * (i / map.width);
+  }
+  if (metalConvergenceFlow(grid, src, map, {}, out, .5f) ||
+      metalConvergenceFlow(grid, {}, map, flow, out, .5f) ||
+      metalConvergenceFlow(grid, src, map, flow, {}, .5f) ||
+      metalConvergenceFlow(grid, src, map, flow, out, NAN)) return false;
+  if (!metalConvergenceFlow(grid, src, map, flow, out, 0) || src != out) return false;
+
+  const float extent = std::max(grid.width, grid.height);
+  constexpr float warp = .75f;
+  if (!metalConvergenceFlow(grid, src, map, flow, out, warp)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) / grid.width, v = (y + .5f) / grid.height;
+      auto d = sequence::sample(map, flow, .5f + (u - .5f) * grid.width / extent,
+                                .5f + (v - .5f) * grid.height / extent);
+      auto expected = sequence::sample(grid, src, mirror(u + (d[0] / 255 - .5f) * warp * 3),
+                                       mirror(v - (d[1] / 255 - .5f) * warp * 3));
+      for (int c = 0; c < 4; ++c) {
+        const auto actual = out[(y * grid.width + x) * 4 + c];
+        if (std::abs(actual - sequence::toByte(expected[c] / 255)) > 1) return false;
       }
     }
   }
   return true;
 }
 
+bool checkDisplacement(const Sampler& grid) {
+  using Offset = std::array<float, 2>;
+  bool secondaryLattice = false, retainsPrecision = false;
+  std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
+  if (metalConvergenceOffsets(grid, std::span(field).first(field.size() - 1), 0)) return false;
+  for (float seed : {0.f, 16.667f, 75.f}) {
+    if (!metalConvergenceOffsets(grid, field, seed) ||
+        !metalConvergenceOffsets(grid, next, seed + 2) ||
+        !metalConvergenceOffsets(grid, replay, seed) || field != replay) return false;
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      for (std::size_t x = 0; x < grid.width; ++x) {
+        const std::size_t i = y * grid.width + x;
+        secondaryLattice |= field[i][1] != next[i][0];
+        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+        const auto expected = PrintGrain::PlateGrain(grid, u, v).displacement(seed);
+        for (int k = 0; k < 2; ++k) {
+          const float bytes = field[i][k] * 255;
+          // A byte-scaled cache changes half-byte ties in the subsequent blend.
+          retainsPrecision |= field[i][k] != bytes / 255;
+          if (!std::isfinite(bytes) || std::abs(bytes - expected[k]) > .5f) return false;
+        }
+      }
+    }
+  }
+  return grid.width == 1 || (secondaryLattice && retainsPrecision);
+}
+
+bool checkRadialPhase() {
+  const Sampler size{256, 144};
+  std::vector<uint8_t> source(4 * size.width * size.height), output(source.size());
+  for (std::size_t y = 0; y < size.height; ++y) {
+    for (std::size_t x = 228; x < size.width; ++x) {
+      const auto index = 4 * (y * size.width + x);
+      source[index] = 255;
+      source[index + 3] = y < size.height / 2 ? 0 : 255;
+    }
+  }
+  const MotionBlur radial{.zoomAmount = .25f};
+  if (!radial.metal(size, source, output)) return false;
+  // At this sample the two interpolation origins straddle the jitter wrap.
+  const auto edge = 4 * (72 * size.width + 240);
+  if (std::abs(output[edge] - 120) > 1 || std::abs(output[edge + 3] - 117) > 1) return false;
+  if (!radial.metal(size, source, output, MotionBlur::RadialTarget::Canvas)) return false;
+  return std::abs(output[edge] - 113) <= 1 && std::abs(output[edge + 3] - 110) <= 1;
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
+  if (@available(macOS 10.15, *)) {
+    if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1]) {
+      if (!checkRadialPhase()) return 80;
+      if (!checkPlateOrigin()) return 51;
+      if (!checkScatterOrigins()) return 52;
+    }
+  }
   const Sampler size{65, 37};
   std::vector<uint8_t> source(4 * size.width * size.height), output(source.size());
   for (std::size_t i = 0; i < source.size(); ++i) source[i] = (17 * i + 29) % 251;
@@ -99,19 +263,17 @@ int main() {
     return 16;
   constexpr float power = 2 / .21f;
   if (metalParticleGrain(size, {}, power)) return 37;
+  std::vector<float> highPower(size.width * size.height, -1.f);
+  if (metalParticleGrain(size, highPower, 24.f) || highPower.front() != -1.f) return 50;
+  if (!metalParticleGrain(size, highPower, 20.f)) return 51;
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
     if (!checkDisplacement(grid)) return 46;
-    std::vector<float> noise(grid.width * grid.height), replay(noise.size());
-    if (!metalParticleGrain(grid, noise, power) ||
-        !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
-    for (std::size_t y = 0; y < grid.height; ++y) {
-      for (std::size_t x = 0; x < grid.width; ++x) {
-        const float u = (x + .5f) / grid.height, v = 1 - (y + .5f) / grid.height;
-        const float expected = PrintGrain::particle(u, v, power);
-        const float actual = noise[y * grid.width + x];
-        if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return 36;
-      }
-    }
+    if (!checkFlow(grid)) return 49;
+    if (!checkScatter(grid)) return 50;
+    if (!checkProjectedRed(grid)) return 47;
+    if (!checkParticle(grid, power)) return 35;
+    if (!checkParticle(grid, ParticleGrain{.21f})) return 36;
+    if (!checkParticle(grid, ParticleGrain{.28f, -.2f, .5f})) return 48;
   }
   std::array<StretchShutter::Pose, 6> stretch;
   stretch.fill({{.5f, .5f}, {1, 1}});
@@ -178,19 +340,6 @@ int main() {
 """
 
 
-@unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
 class PanMetalTests(unittest.TestCase):
     def test_identity_reflection_and_repeatability(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as folder:
-            binary = Path(folder) / "pan"
-            subprocess.run([
-                *compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I", ROOT, "-DQCUT_METAL_AE_MOTION", "-fobjc-arc", "-framework",
-                "Metal", "-framework", "Foundation", ROOT / "ae-motion-metal.mm",
-                "-x", "objective-c++", "-", "-o", binary,
-            ], input=PROBE, text=True, check=True, timeout=90)
-            result = subprocess.run([binary], timeout=30)
-            if result.returncode == 77:
-                self.skipTest("Metal device unavailable")
-            result.check_returncode()
+        run_metal_probe(PROBE, implementation="ae-motion-metal.mm", feature="AE_MOTION")

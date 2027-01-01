@@ -46,6 +46,10 @@ import {
 	isExportCancelled,
 	throwIfCancelled,
 } from "./export-cancel.js";
+import {
+	cameraLayoutForCut,
+	readCameraLayout,
+} from "../../../native-pipeline/transitions/camera-layout.js";
 import { supportsTransitionProxyWindow } from "../../../native-pipeline/transitions/transition-proxy-timing.js";
 import { buildXfadeTransitionFilter } from "../../../ffmpeg/transition-filter.js";
 import {
@@ -735,12 +739,13 @@ export function collectVideoTransitions({
 
 			const duration =
 				Math.max(1, Math.round(transition.duration * frameRate)) / frameRate;
+			const frames = Math.round(duration * (exportFps ?? frameRate));
 			const needsPortableTiming =
 				isStandardTransitionAlias(transition) &&
 				!supportsTransitionProxyWindow({
 					fromElement: sourceById.get(transition.fromElementId) ?? {},
 					toElement: sourceById.get(transition.toElementId) ?? {},
-					frames: Math.round(duration * (exportFps ?? frameRate)),
+					frames,
 				});
 			const normalized: VideoTransition = {
 				...(needsPortableTiming ? { portableTimingOnly: true } : {}),
@@ -753,6 +758,16 @@ export function collectVideoTransitions({
 				presetId: transition.presetId,
 				engine: transition.engine,
 				packageHash: transition.packageHash,
+				...(transition.cameraLayout === undefined
+					? {}
+					: {
+							cameraLayout: readCameraLayout({
+								presetId: transition.presetId,
+								packageHash: transition.packageHash,
+								cameraLayout: transition.cameraLayout,
+								frames,
+							}),
+						}),
 				type: transition.type as VideoTransition["type"],
 				direction: transition.direction,
 				easing: transition.easing ?? "easeInOut",
@@ -1321,7 +1336,12 @@ function planTransitionPasses({
 		if (cutTime === undefined) {
 			throw new Error(`Transition ${transition.id} has no destination clip.`);
 		}
-		timeline.push({ ...preset, cutTime, duration: transition.duration });
+		timeline.push({
+			...preset,
+			...cameraLayoutForCut(transition),
+			cutTime,
+			duration: transition.duration,
+		});
 	}
 	return { xfade, timeline };
 }

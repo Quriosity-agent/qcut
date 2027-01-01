@@ -1,12 +1,15 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_WINDOW
 bool projectedDotRadius(const Sampler&, float frequency, float angle, bool invert,
-                           std::span<float>);
+                        std::span<float>);
+bool projectedDots(const Sampler&, Pixels, Output, const Sampler& reduced,
+                   float frequency, float angle, float softness, bool inverse);
 #endif
 
 inline Sampler dotReduction(const Sampler& image, float quality) {
@@ -18,7 +21,12 @@ inline void reduceForDots(const Sampler& image, Pixels src, const Sampler& reduc
                           std::vector<std::uint8_t>& work, bool centerRounding) {
   work.resize(4 * reduced.width * reduced.height);
   parallelPass(reduced, work, [&](float x, float y, size_t) {
-    if (!centerRounding) return image.sample(src, x / reduced.width, y / reduced.height);
+    if (!centerRounding) {
+      auto pixel = rgba8::sampleXY(image, src, x * image.width / reduced.width,
+                                    y * image.height / reduced.height);
+      for (auto& value : pixel) value = rgba8::toByte(value);
+      return pixel;
+    }
     auto sample = image.sampleXY(src, x * image.width / reduced.width, y * image.height / reduced.height);
     // This render target quantizes half-integer UNORM ties towards mid-grey.
     for (float& v : sample) v = std::floor(v + (v < 128 ? 17.f : 15.f) / 32);
@@ -51,10 +59,19 @@ inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<
                       float frequency, float degrees, float softness, bool inverse, float quality,
                       bool centerRounding = false) {
   const auto reduced = dotReduction(image, quality);
+#ifdef QCUT_METAL_AE_WINDOW
+  // The projected grid adds one tile before scaling, equivalent only at integral frequencies.
+  if (!centerRounding && frequency == std::floor(frequency) &&
+      projectedDots(image, src, out, reduced, frequency, degrees, softness, inverse)) return;
+#endif
   reduceForDots(image, src, reduced, work, centerRounding);
   const DotScreen dots(frequency, degrees);
   parallelPass(image, out, [&](float x, float y, size_t) {
-    auto t = reduced.sample(work, x / image.width, y / image.height);
+    // The dot screen samples a quantized intermediate before the ink threshold.
+    const auto t = centerRounding
+        ? reduced.sample(work, x / image.width, y / image.height)
+        : rgba8::sampleBytesXY(reduced, work, x * reduced.width / image.width,
+                               y * reduced.height / image.height);
     const float l = dotLuma(t);
     const float r = dots.radius(image, x, y);
     auto value = inverse ? l + r - .9f : l - r - .1f;

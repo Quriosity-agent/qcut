@@ -61,6 +61,7 @@ xcrun clang++ \
   -framework AppKit \
   -framework CoreVideo \
   -framework IOSurface \
+  -framework Metal \
   -framework OpenGL \
   -o "$PROBE"
 
