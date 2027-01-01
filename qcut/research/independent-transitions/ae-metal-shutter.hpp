@@ -35,16 +35,17 @@ float2 shutterUV(constant CameraPlane& plane, float3 ray) {
   return mix(float2(-4.5f), float2(5.5f), saturate(hit));
 }
 
-// A turning card can expose its reverse between shutter samples. Keep the
-// signed determinant so reversing the winding preserves the interpolated UV.
-float2 cardHit(float3 origin, float3 a, float3 b, float3 ray) {
+bool cardHit(float3 ray, float3 origin, float3 a, float3 b,
+             float2 uv0, float2 uvA, float2 uvB, thread float2& uv) {
   const float3 first = a - origin, projected = cross(ray, b - origin);
   const float area = dot(first, projected);
-  if (abs(area) <= 1e-7f) return -1;
+  if (area <= 1e-7f) return false;
   const float u = dot(projected, -origin) / area;
+  if (u < 0 || u > 1) return false;
   const float v = dot(ray, cross(-origin, first)) / area;
-  if (u < 0 || v < 0 || u + v > 1) return -1;
-  return float2(u, v);
+  if (v < 0 || u + v > 1) return false;
+  uv = uv0 * (1 - u - v) + uvA * u + uvB * v;
+  return true;
 }
 
 float2 cardUV(constant CameraPlane& plane, float3 ray) {
@@ -55,14 +56,15 @@ float2 cardUV(constant CameraPlane& plane, float3 ray) {
   const float3 ur = (model * float4(10, 10, 0, 1)).xyz;
   // Each triangle expands toward the other in camera space.
   const float3 dx(1e-5f, 0, 0), dy(0, 1e-5f, 0);
-  const float2 low = cardHit(ll, lr + dx, ul + dy, ray);
-  if (low.x >= 0)
-    return -4.5f * (1 - low.x - low.y) + float2(5.5f, -4.5f) * low.x +
-           float2(-4.5f, 5.5f) * low.y;
-  const float2 high = cardHit(ul - dx, lr - dy, ur, ray);
-  if (high.x < 0) return -10000;
-  return float2(-4.5f, 5.5f) * (1 - high.x - high.y) +
-         float2(5.5f, -4.5f) * high.x + 5.5f * high.y;
+  const float2 bl(-4.5f), br(5.5f, -4.5f), tl(-4.5f, 5.5f), tr(5.5f);
+  float2 uv;
+  if (cardHit(ray, ll, lr + dx, ul + dy, bl, br, tl, uv)) return uv;
+  if (cardHit(ray, ul - dx, lr - dy, ur, tl, br, tr, uv)) return uv;
+  // Reverse the winding on the back. Negating the determinant instead
+  // changes rounding enough to lose a whole shutter tap at the edge.
+  if (cardHit(ray, ll, ul + dy, lr + dx, bl, tl, br, uv)) return uv;
+  if (cardHit(ray, ul - dx, ur, lr - dy, tl, tr, br, uv)) return uv;
+  return -10000;
 }
 
 float3 cameraRay(float2 uv, constant Projection& proj) {
