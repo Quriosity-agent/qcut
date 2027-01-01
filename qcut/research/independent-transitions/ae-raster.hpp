@@ -58,6 +58,23 @@ class RasterGrid {
       : columns(axis(image.width, inverseArea(image) * image.height, false)),
         rows(axis(image.height, inverseArea(image) * image.width, true)) {}
 
+  // UV probes show 32-pixel tiles with guard bits in setup and truncation within
+  // each tile. Approximate that raster precision once per axis, outside the pixel pass.
+  static std::vector<float> risingAxis(std::size_t length, std::size_t across) {
+    const double step = even(1. / (length * across), 25) * across;
+    const auto setup = [](double value) { return float(even(even(value, 31), 27)); };
+    const float delta = setup(step);
+    std::vector<float> axis(length);
+    for (std::size_t start = 0; start < length; start += 32) {
+      const float origin = setup(start * step);
+      for (auto i = start; i < std::min(length, start + 32); ++i) {
+        const double value = origin + (i - start + .5) * delta;
+        axis[i] = truncate(value);
+      }
+    }
+    return axis;
+  }
+
   UV seed(std::size_t x, std::size_t y, bool inverted) const {
     const float v = rows[y][inverted];
     return {columns[x][inverted && columns[x][0] > v], v};
