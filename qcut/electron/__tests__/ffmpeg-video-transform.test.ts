@@ -43,6 +43,38 @@ const visual: VideoVisual = {
 };
 
 describe("FFmpeg video transform filters", () => {
+	it("pads animated axes to their peak dimensions before a quarter turn", () => {
+		const { filterSteps } = buildVideoTimelineFilters({
+			videoSources: [
+				{
+					path: "/landscape.mp4",
+					startTime: 0,
+					duration: 2,
+					visual: {
+						...visual,
+						fitMode: "cover",
+						rotation: 90,
+						scaleY: 0.5,
+						opacity: 1,
+						keyframes: {
+							scaleX: [
+								{ id: "wide", frame: 30, value: 1.25, easing: "linear" },
+								{ id: "narrow", frame: 0, value: 0.5, easing: "linear" },
+							],
+						},
+					},
+				},
+			],
+			width: 1080,
+			height: 1920,
+			fps: 30,
+			totalDuration: 2,
+		});
+		const graph = filterSteps.join(";");
+		expect(graph).toContain("pad=w=2400:h=540:");
+		expect(graph).toContain("_scale_canvas]transpose=clock");
+	});
+
 	it.each([
 		[90, "clock"],
 		[-90, "cclock"],
