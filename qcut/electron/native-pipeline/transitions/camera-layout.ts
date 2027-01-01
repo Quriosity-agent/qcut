@@ -1,4 +1,5 @@
 import type { TransitionCameraLayout } from "@qcut/editor-core";
+import { requireCameraDrawCount } from "./camera-draw-count.js";
 import { parseTunnelClock, parseTweenClock } from "./tunnel-clock.js";
 import { encodeLayoutDraws, validateLayoutDraws } from "./layout-draws.js";
 import { requireLayoutSeed } from "./camera-seed.js";
@@ -80,20 +81,14 @@ export function readCameraLayout({
 		throw new Error("Expected a camera seed, layout draws or a tween clock.");
 	checkLayout({ id: preset.id, layoutSeed, layoutDraws });
 	const result: TransitionCameraLayout = {};
+	if (tweenClock !== undefined)
+		result.tweenClock = schedule({ id: preset.id, value: tweenClock });
 	if (layoutSeed !== undefined) result.layoutSeed = layoutSeed;
 	if (layoutDraws !== undefined) {
 		validateLayoutDraws({ draws: layoutDraws });
-		const count = layoutDraws.length;
-		if (
-			(preset.id === "camera-screen-spin" && count !== 96) ||
-			(preset.id === "camera-tile-rise" && count !== 102) ||
-			(preset.id === "camera-space-collage" && count < 36)
-		)
-			throw new Error("Wrong number of camera layout draws.");
+		requireCameraDrawCount({ id: preset.id, draws: layoutDraws });
 		result.layoutDraws = [...layoutDraws];
 	}
-	if (tweenClock !== undefined)
-		result.tweenClock = schedule({ id: preset.id, value: tweenClock });
 	return result;
 }
 
@@ -133,12 +128,14 @@ export function cameraLayoutForCut({
 
 export function bindCameraLayout({
 	preset,
+	frames,
 	layoutSeed,
 	tunnelClock,
 	tweenClock,
 	layoutDraws,
 }: TransitionCameraLayout & {
 	preset: IndependentPreset;
+	frames?: number;
 	tunnelClock?: string;
 }): IndependentPreset {
 	let id = preset.id;
@@ -155,6 +152,12 @@ export function bindCameraLayout({
 				"--layout-draws cannot be combined with --seed or --tunnel-clock."
 			);
 		const token = encodeLayoutDraws({ draws: layoutDraws });
+		requireCameraDrawCount({
+			id: preset.id,
+			draws: layoutDraws,
+			frames,
+			tweenClock,
+		});
 		return { ...preset, id: `${id}@d${token}` };
 	}
 	if (tunnelClock !== undefined) {
@@ -171,9 +174,11 @@ export function bindCameraLayout({
 
 export function bindTimelineCamera({
 	preset,
+	frames,
 	settings: { layoutSeed, layoutDraws, tweenClock },
 }: {
 	preset: IndependentPreset | undefined;
+	frames?: number;
 	settings: TransitionCameraLayout;
 }) {
 	if (!preset) {
@@ -185,5 +190,11 @@ export function bindTimelineCamera({
 			throw new Error("This transition cannot replay a camera layout.");
 		return undefined;
 	}
-	return bindCameraLayout({ preset, layoutSeed, layoutDraws, tweenClock });
+	return bindCameraLayout({
+		preset,
+		frames,
+		layoutSeed,
+		layoutDraws,
+		tweenClock,
+	});
 }
