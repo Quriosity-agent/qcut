@@ -6,7 +6,7 @@
 #include "ae-fxaa.hpp"
 #include "ae-print-grain.hpp"
 #include "ae-transform.hpp"
-#include "sequence-color-cube.hpp"
+#include "sequence-convergence-resolve.hpp"
 #include "sequence-light-blur.hpp"
 #include "sequence-pipeline.hpp"
 #include <array>
@@ -77,7 +77,7 @@ class Convergence {
 #endif
     sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
       const float u = x / image.width, v = y / image.height;
-      const auto uv = cover(image, u, v);
+      const auto uv = ConvergenceResolve::cover(image, u, v);
       const auto d = sequence::sample(flow.size, flow.pixels, uv.u, uv.v);
       const float amount = warp * 3;
       const auto c = sequence::sample(
@@ -157,19 +157,25 @@ class Convergence {
   Sampler prepareBand(const Sampler& image, Pixels src, bool incoming, float t, float controls,
                       int layer) {
     const auto small = scaled(image, .34f);
+    const auto reduced = layer ? image : ConvergenceBlur::reduced(image, t);
+    const auto radius = layer ? 0 : ConvergenceBlur::taps(incoming, controls);
+    const auto source = layer == 1 ? Pixels(key_) : src;
+    const auto& stencil = layer ? mask_ : upper_;
     allocate(image, base_);
+#ifdef QCUT_METAL_CONVERGENCE
+    if (ConvergenceBlur::metalBand(image, small, source, stencil, reduced, base_, layer, radius))
+      return reduced;
+#endif
     sequenceLightPass<4096>(image, base_, [&](float x, float y, std::size_t) {
       const float zoom = layer ? 1.f : 1.2f;
       const float u = .5f + zoom * (x / image.width - .5f), v = .5f + zoom * (y / image.height - .5f);
       if (u < 0 || u > 1 || v < 0 || v > 1) return Color{};
-      auto c = sequence::sample(image, layer == 1 ? Pixels(key_) : src, {u, v});
-      const float mask = sequence::sample(small, layer ? mask_ : upper_, {u, v})[layer] / 255.f;
+      auto c = sequence::sample(image, source, {u, v});
+      const float mask = sequence::sample(small, stencil, {u, v})[layer] / 255.f;
       for (auto& ch : c) ch = sequence::toByte(ch / 255 * mask);
       return c;
     });
     if (layer) return image;
-    const auto reduced = ConvergenceBlur::reduced(image, t);
-    const int radius = ConvergenceBlur::taps(incoming, controls);
     if (!radius && reduced.width == image.width && reduced.height == image.height) return image;
     allocate(reduced, blur_);
     ConvergenceBlur::horizontal(image, base_, reduced, blur_, radius);
@@ -177,16 +183,6 @@ class Convergence {
                                 ConvergenceBlur::spacing(image, reduced, true));
     return reduced;
   }
-  static Color screen(Color a, Color b) {
-    for (int k = 0; k < 4; ++k)
-      a[k] = sequence::toByte(std::fma(a[k] / 255 - 1, 1 - b[k] / 255, 1.f));
-    return a;
-  }
-  static ae::UV cover(const Sampler& image, float u, float v) {
-    const float size = std::max(image.width, image.height);
-    return {.5f + (u - .5f) * image.width / size, .5f + (v - .5f) * image.height / size};
-  }
-
   // A reduced pyramid of eight successive anisotropic blurs, in linear light.
   // Signal and coverage pass through the same screen and saturation stages.
   struct Halo {
@@ -398,28 +394,9 @@ class Convergence {
     if (fill > 0) scatterLayer(image, image, b, {8.f / 75, -8.f / 75, 0, 0}, 1.2f);
     const float leftGrade = t < 40 ? grading(false, t) : 0;
     const float rightGrade = grading(true, t);
-    sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t i) {
-      const float u = x / image.width, v = y / image.height;
-      const auto uv = cover(image, u, v);
-      const auto dust = sequence::sample(sparks.size, flecks, uv.u, uv.v);
-      // The LUT and sparks share one render target. Spark alpha masks the backdrop too.
-      auto graded = [&](Pixels src, float intensity) {
-        return screen(sequenceColorCube<true>(grade_.pixels, readColor(src, i), intensity), dust);
-      };
-      auto c = graded(next_, rightGrade);
-      if (fill > 0 && c[3] < 255) {
-        const auto bg = scale == 1
-                            ? readColor(input_, i)
-                            : sequence::sample(image, input_, .5f + (u - .5f) / scale,
-                                               .5f + (v - .5f) / scale);
-        const float q =
-            fill * sequence::sample(matte_.size, matte_.pixels, {u, v})[0] / 255 * (1 - c[3] / 255);
-        for (int j = 0; j < 3; ++j) c[j] += q * bg[j];
-      }
-      c = screen(graded(previous_, leftGrade), c);
-      c[3] = 255;
-      return c;
-    });
+    const ConvergenceResolve resolve{previous_, next_, input_, grade_.pixels, flecks,
+                                     matte_.pixels, leftGrade, rightGrade, scale, fill};
+    resolve.render(image, field_);
     ae::fxaa<720, 1280>(image, field_, out);
   }
 };
