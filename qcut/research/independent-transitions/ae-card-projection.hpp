@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-panel-rotation.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions::ae {
@@ -20,6 +21,10 @@ class CardProjection {
   float focal_;
 
  public:
+  CardProjection(const panel::Rotation3D& axes, float focal)
+      : rightX_(axes.x.x), rightY_(-axes.x.y), rightZ_(-axes.x.z),
+        downX_(-axes.y.x), downY_(axes.y.y), downZ_(axes.y.z), focal_(focal) {}
+
   CardProjection(float cosine, float sine, float yaw, float pitch, float focal, float localPitch = 0)
       : focal_(focal) {
     const float cp = std::cos(pitch), sp = std::sin(pitch);
