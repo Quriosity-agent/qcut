@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-fxaa.hpp"
+#include "ae-optics.hpp"
 #include "ae-metal.hpp"
 #include <cassert>
 
@@ -44,8 +45,37 @@ void diagonal(int width, int height, int px, int py, Color expected, bool cross 
   for (int c = 0; c < 4; ++c) assert(std::abs(actual[c] - expected[c]) <= 1);
 }
 
+void pincushion(int width, int height) {
+  Sampler image(width, height);
+  Frame src(4 * width * height), direct(src.size()), routed(src.size()), scratch;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const int i = 4 * (x + y * width);
+      src[i] = std::lround(255.f * x / (width - 1));
+      src[i + 1] = std::lround(255.f * y / (height - 1));
+      src[i + 2] = (x + 2 * y) % 13 < 3 ? 96 : 0;
+      src[i + 3] = y < height / 2 ? 127 : 255;
+    }
+  }
+  assert(!ae::metalPincushion(image, Pixels(src).subspan(1), direct, 0, 0));
+  assert(!ae::metalPincushion(image, src, Output(direct).subspan(1), 0, 0));
+  assert(!ae::metalPincushion(image, src, direct, NAN, 0));
+  assert(!ae::metalPincushion(image, src, direct, 0, INFINITY));
+  assert(ae::metalPincushion(image, src, direct, 0, 0));
+  ae::radialLens(image, src, routed, 0, true, scratch);
+  assert(direct == routed && routed != src);
+  auto alias = src;
+  assert(ae::metalPincushion(image, alias, alias, 0, 0) && alias == direct);
+  assert(routed.front() <= 2 && routed[1] <= 2 && routed[3] == 127);
+  assert(routed[routed.size() - 3] >= 253 && routed.back() == 255);
+  ae::radialLens(image, src, routed, 90, true, scratch);
+  assert(routed != direct && routed[0] > 10 && routed[1] > 10);
+}
+
 int main() {
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
+  pincushion(257, 145);
+  pincushion(145, 257);
   // These ties select different trace directions if the two grids share arithmetic.
   diagonal<false>(256, 144, 163, 90, {5, 20, 55, 212});
   diagonal<true>(960, 540, 590, 131, {132, 1, 93, 107});
