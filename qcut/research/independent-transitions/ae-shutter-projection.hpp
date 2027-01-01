@@ -28,6 +28,7 @@ struct ShutterProjection {
   }
 
 #ifdef QCUT_METAL_AE_MOTION
+  bool metalRed(const Sampler& plate, Pixels src, const Sampler& image, std::span<float> out) const;
   bool metalBottomUp(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
                      Pixels background = {}) const;
   bool metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
