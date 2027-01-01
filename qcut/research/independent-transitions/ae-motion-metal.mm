@@ -311,7 +311,7 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
 )";
 
 struct MotionGPU : Compute {
-  id<MTLRenderPipelineState> pipeline;
+  id<MTLRenderPipelineState> pipeline, radial;
   id<MTLRenderPipelineState> tilt, projected;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> slide;
@@ -325,6 +325,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> grain;
   id<MTLRenderPipelineState> particleGrain, convergenceGrain;
   MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
+                radial(raster(@"grainFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")),
                 projected(raster(@"grainFrame", @"shutterFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
@@ -480,7 +481,11 @@ bool StretchShutter::metal(const Sampler& image, Pixels source, Output output,
 
 bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   static_assert(sizeof(MotionBlur) == 32);
-  return motionPass(image, src, out, *this, &MotionGPU::pipeline);
+  if (!zoomAmount) return motionPass(image, src, out, *this, &MotionGPU::pipeline);
+  // Radial tap jitter hashes the bottom-up varying before the output flip.
+  if (!motionPass(image, src, out, *this, &MotionGPU::radial)) return false;
+  invertRows(out, image.width * 4, image.height);
+  return true;
 }
 
 bool ShutterProjection::metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
