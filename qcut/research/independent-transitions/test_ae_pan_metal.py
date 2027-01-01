@@ -23,6 +23,7 @@ PROBE = r"""
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #include "ae-shutter-projection.hpp"
+#include "sequence-pipeline.hpp"
 #import <Metal/Metal.h>
 #include <tuple>
 
@@ -65,6 +66,68 @@ bool checkParticle(const Sampler& grid, Style style) {
       const float expected = PrintGrain::PlateGrain(grid, u, v).particle(style);
       const float actual = noise[y * grid.width + x];
       if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return false;
+    }
+  }
+  return true;
+}
+
+bool checkScatter(const Sampler& grid) {
+  const Sampler layer(19, 11);
+  std::vector<std::uint8_t> src(4 * layer.width * layer.height), noise(4 * grid.width * grid.height);
+  std::vector<std::uint8_t> out(noise.size());
+  for (std::size_t i = 0; i < src.size(); ++i) src[i] = (i * 31 + 80) % 256;
+  for (std::size_t i = 0; i < noise.size(); ++i) noise[i] = (i * 19 + 23) % 256;
+  constexpr std::array shift{.17f, -.11f, .07f, -.18f};
+  if (metalConvergenceScatter(grid, noise, layer, src, out, shift, 0) ||
+      metalConvergenceScatter(grid, {}, layer, src, out, shift, 1) ||
+      metalConvergenceScatter(grid, noise, layer, {}, out, shift, 1) ||
+      metalConvergenceScatter(grid, noise, layer, src, {}, shift, 1)) return false;
+  if (!metalConvergenceScatter(grid, noise, layer, src, out, shift, 1.2f)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const auto i = 4 * (y * grid.width + x);
+      const float u = .5f + ((x + .5f) / grid.width - .5f - (1 - noise[i] * 2.f / 255) * shift[0] -
+                             shift[2]) / 1.2f;
+      const float v = .5f + ((y + .5f) / grid.height - .5f + (1 - noise[i + 1] * 2.f / 255) * shift[1] +
+                             shift[3]) / 1.2f;
+      const auto expected = (u < 0 || u > 1 || v < 0 || v > 1)
+                                ? Color{} : sequence::toBytes(sequence::sample(layer, src, u, v));
+      for (int c = 0; c < 4; ++c)
+        if (std::abs(out[i + c] - expected[c]) > 1) return false;
+    }
+  }
+  return true;
+}
+
+bool checkFlow(const Sampler& grid) {
+  const Sampler map(5, 5);
+  std::vector<std::uint8_t> flow(map.width * map.height * 4), src(grid.width * grid.height * 4);
+  std::vector<std::uint8_t> out(src.size());
+  for (std::size_t i = 0; i < src.size(); ++i) src[i] = (i * 43 + i / 4) % 256;
+  for (std::size_t i = 0; i < flow.size() / 4; ++i) {
+    flow[i * 4] = 60 * (i % map.width);
+    flow[i * 4 + 1] = 60 * (i / map.width);
+  }
+  if (metalConvergenceFlow(grid, src, map, {}, out, .5f) ||
+      metalConvergenceFlow(grid, {}, map, flow, out, .5f) ||
+      metalConvergenceFlow(grid, src, map, flow, {}, .5f) ||
+      metalConvergenceFlow(grid, src, map, flow, out, NAN)) return false;
+  if (!metalConvergenceFlow(grid, src, map, flow, out, 0) || src != out) return false;
+
+  const float extent = std::max(grid.width, grid.height);
+  constexpr float warp = .75f;
+  if (!metalConvergenceFlow(grid, src, map, flow, out, warp)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) / grid.width, v = (y + .5f) / grid.height;
+      auto d = sequence::sample(map, flow, .5f + (u - .5f) * grid.width / extent,
+                                .5f + (v - .5f) * grid.height / extent);
+      auto expected = sequence::sample(grid, src, mirror(u + (d[0] / 255 - .5f) * warp * 3),
+                                       mirror(v - (d[1] / 255 - .5f) * warp * 3));
+      for (int c = 0; c < 4; ++c) {
+        const auto actual = out[(y * grid.width + x) * 4 + c];
+        if (std::abs(actual - sequence::toByte(expected[c] / 255)) > 1) return false;
+      }
     }
   }
   return true;
@@ -164,6 +227,8 @@ int main() {
   if (metalParticleGrain(size, {}, power)) return 37;
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
     if (!checkDisplacement(grid)) return 46;
+    if (!checkFlow(grid)) return 49;
+    if (!checkScatter(grid)) return 50;
     if (!checkProjectedRed(grid)) return 47;
     if (!checkParticle(grid, power)) return 35;
     if (!checkParticle(grid, ParticleGrain{.21f})) return 36;
