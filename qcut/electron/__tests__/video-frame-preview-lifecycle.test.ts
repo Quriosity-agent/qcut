@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
 	spawn: vi.fn(),
 	cleanup: vi.fn(),
+	selectScriptOption: vi.fn(),
 }));
 
 vi.mock("child_process", () => ({
@@ -20,6 +21,7 @@ vi.mock("../ffmpeg/utils", () => ({
 }));
 
 vi.mock("../ffmpeg/filter-complex-script", () => ({
+	selectFilterScriptOption: mocks.selectScriptOption,
 	prepareFFmpegFilterComplexScripts: ({ args }: { args: string[] }) => ({
 		args,
 		scriptPaths: ["/mock/filter.ffscript"],
@@ -79,7 +81,33 @@ describe("video frame preview process lifecycle", () => {
 		clearVideoFramePreviewCache();
 		mocks.spawn.mockReset();
 		mocks.cleanup.mockReset();
+		mocks.selectScriptOption.mockReset();
 		vi.useRealTimers();
+	});
+
+	it("cancels a pending version probe without starting a stale preview", async () => {
+		const tempDirectory = fs.mkdtempSync(
+			path.join(os.tmpdir(), "qcut-preview-pending-")
+		);
+		const sourcePath = path.join(tempDirectory, "source.mp4");
+		const requestId = "pending-filter-version";
+		const pending = Promise.withResolvers<string>();
+		mocks.selectScriptOption.mockReturnValueOnce(pending.promise);
+		try {
+			fs.writeFileSync(sourcePath, "fixture");
+			const preview = renderVideoFramePreview({
+				options: previewOptions({ requestId, sourcePath }),
+			});
+			expect(cancelVideoFramePreview({ requestId })).toBe(true);
+			await expect(preview).rejects.toThrow("Video frame preview cancelled");
+			expect(cancelVideoFramePreview({ requestId })).toBe(false);
+			pending.resolve("-/filter_complex");
+			await pending.promise;
+			expect(mocks.spawn).not.toHaveBeenCalled();
+			expect(mocks.cleanup).not.toHaveBeenCalled();
+		} finally {
+			fs.rmSync(tempDirectory, { recursive: true, force: true });
+		}
 	});
 
 	it("waits for close before cleanup and retries a transient removal failure", async () => {
