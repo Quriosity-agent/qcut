@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-transform.hpp"
+#include <algorithm>
 #include <bit>
 #include <vector>
 
@@ -38,6 +39,11 @@ class WarpUV {
   }
 
   bool empty() const { return values_.empty(); }
+
+  bool operator==(const WarpUV& other) const {
+    return std::equal(values_.begin(), values_.end(), other.values_.begin(), other.values_.end(),
+                      [](UV a, UV b) { return a.u == b.u && a.v == b.v; });
+  }
 
   UV at(int i, int j, UV fallback) const {
     return empty() ? fallback : values_[j * (columns + 1) + i];
