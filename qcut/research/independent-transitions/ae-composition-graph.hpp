@@ -156,6 +156,7 @@ class CompositionGraph {
   };
   std::vector<Node> nodes_;
   std::optional<ApertureShadows> shadows_;
+  WarpUV warpUV_;
   std::optional<Graph::Plan> plan_;
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
@@ -221,6 +222,18 @@ class CompositionGraph {
   }
 
  public:
+  void readExtensions(MediaArchive& archive) {
+    if (!archive.hasNextTexture()) return;
+    if (archive.supportsWarpUV()) {
+      const auto op = archive.preset() == "ae-wave-blur" ? "inflate" : "fisheye";
+      checkMedia(std::any_of(nodes_.begin(), nodes_.end(),
+                             [&](const Node& node) { return node.op == op; }));
+      warpUV_ = archive.readWarpUV();
+      return;
+    }
+    readShadows(archive);
+  }
+
   void readShadows(MediaArchive& archive) {
     if (!archive.hasNextTexture()) return;
     for (const auto& node : nodes_) {
@@ -802,9 +815,9 @@ class CompositionGraph {
           return Color{node.fill[0] * k, node.fill[1] * k, node.fill[2] * k, alpha};
         });
       } else if (node.op == "fisheye") {
-        fisheye(image, back, target, node.amount.at(local));
+        fisheye(image, back, target, node.amount.at(local), warpUV_);
       } else if (node.op == "inflate") {
-        Inflate::draw(image, back, target, node.amount.at(local));
+        Inflate::draw(image, back, target, node.amount.at(local), warpUV_);
       } else if (node.plane) {
         node.plane->draw(image, back, front, target, local);
       } else if (node.shadow) {
