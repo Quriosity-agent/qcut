@@ -17,6 +17,19 @@ class FocusTests(MediaFixture):
         frames = self.render("speed-push", n=41, width=13, height=7)
         self.assertEqual(frames, [A] * 21 + [B] * 20)
 
+    def test_speed_push_skips_the_downsample_at_the_blur_end(self):
+        width, height, count = 13, 9, 15
+        dark, light = bytes((0, 0, 0, 255)), bytes((255, 255, 255, 255))
+        center = width * height // 2
+        spot = dark * center + light + dark * center
+        pixels = self._render_video(
+            "speed-push", count, width, height,
+            dark * (width * height * (count // 2)), spot * (count - count // 2),
+        )
+        # At 4/7 progress the clock reaches 1.1s. Only radial zoom remains.
+        offset = 4 * (8 * width * height + center)
+        self.assertEqual(pixels[offset:offset + 4], light)
+
     def test_channel_thresholds_and_tiny_mirrored_kernel(self):
         reference = [A, (174, 46, 28, 255), (207, 109, 97, 255), (79, 20, 176, 255),
                      (17, 30, 238, 255), B]
