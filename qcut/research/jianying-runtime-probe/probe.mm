@@ -757,7 +757,7 @@ int main(int argc, char* argv[]) {
                    "text-frame|effect-frame|effect-video>\n"
                 // What this build does beyond its modes, for a caller that
                 // must not be handed an older one (bridge-resolver.ts).
-                << "Capabilities: transition-finish\n";
+                << "Capabilities: transition-finish transition-models transition-etc2\n";
       return 2;
     }
 
