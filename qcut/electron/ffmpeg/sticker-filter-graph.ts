@@ -3,6 +3,7 @@ import type {
 	StickerPropertyKeyframe,
 	StickerSource,
 } from "./types";
+import { buildScaleCanvasFilter } from "./scale-canvas";
 import { buildBalancedSegmentExpression } from "./balanced-segment-expression";
 import { buildNumericKeyframeExpression } from "./keyframe-expression";
 
@@ -14,6 +15,7 @@ export interface StickerFilterGraph {
 }
 
 interface StickerAnimationExpressions {
+	pulseAmplitude: number;
 	opacity: string;
 	scale: string;
 	offsetX: string;
@@ -536,9 +538,10 @@ function buildStickerAnimationExpressions({
 		maximum: 1,
 	});
 	const loopType = sticker.animationLoopType ?? "none";
-	if (loopType === "pulse" && intensity > 0) {
+	const pulseAmplitude = loopType === "pulse" ? 0.06 * intensity : 0;
+	if (pulseAmplitude > 0) {
 		scale.push(
-			`1+sin((${timeVariable})*2*PI)*${formatNumber({ value: 0.06 * intensity })}`
+			`1+sin((${timeVariable})*2*PI)*${formatNumber({ value: pulseAmplitude })}`
 		);
 	}
 	if (loopType === "drift" && intensity > 0) {
@@ -572,6 +575,7 @@ function buildStickerAnimationExpressions({
 
 	return {
 		opacity: opacity.map((value) => `(${value})`).join("*"),
+		pulseAmplitude,
 		scale: scale.map((value) => `(${value})`).join("*"),
 		offsetX: x.map((value) => `(${value})`).join("+"),
 		offsetY: y.map((value) => `(${value})`).join("+"),
@@ -844,11 +848,48 @@ export function buildStickerFilterGraph({
 
 	const baseRotation = finiteOr({ value: sticker.rotation, fallback: 0 });
 	const rotationKeyframed = (keyframes.rotation?.length ?? 0) > 0;
-	if (
+	const needsRotation =
 		rotationKeyframed ||
 		baseRotation !== 0 ||
-		inputAnimation.rotation !== "(0)"
-	) {
+		inputAnimation.rotation !== "(0)";
+	const opacity = clamp({
+		value: finiteOr({ value: sticker.opacity, fallback: 1 }),
+		minimum: 0,
+		maximum: 1,
+	});
+	const alphaAnimation = buildStickerAnimationExpressions({
+		sticker,
+		timeVariable: localUppercaseTime,
+	}).opacity;
+	const opacityKeyframed = (keyframes.opacity?.length ?? 0) > 0;
+	const needsAlpha =
+		opacityKeyframed || opacity < 1 || alphaAnimation !== "(1)";
+	const changesSize =
+		(keyframes.width?.length ?? 0) > 1 ||
+		(keyframes.height?.length ?? 0) > 1 ||
+		inputAnimation.scale !== "(1)";
+	if (changesSize && (needsRotation || needsAlpha)) {
+		const canvasLabel = `${labelPrefix}_scale_canvas`;
+		const canvas = buildScaleCanvasFilter({
+			peakWidth: maximumDimensionPixels({
+				keyframes: keyframes.width,
+				fallback: width,
+				canvasShortSide,
+			}),
+			peakHeight: maximumDimensionPixels({
+				keyframes: keyframes.height,
+				fallback: height,
+				canvasShortSide,
+			}),
+			animationInType: sticker.animationInType,
+			animationOutType: sticker.animationOutType,
+			pulseAmplitude: inputAnimation.pulseAmplitude,
+		});
+		filterSteps.push(`[${preparedLabel}]${canvas}[${canvasLabel}]`);
+		preparedLabel = canvasLabel;
+	}
+
+	if (needsRotation) {
 		const rotatedLabel = `${labelPrefix}_rotated`;
 		const rotationValue = keyframedPropertyExpression({
 			keyframes,
@@ -868,17 +909,7 @@ export function buildStickerFilterGraph({
 		preparedLabel = rotatedLabel;
 	}
 
-	const opacity = clamp({
-		value: finiteOr({ value: sticker.opacity, fallback: 1 }),
-		minimum: 0,
-		maximum: 1,
-	});
-	const alphaAnimation = buildStickerAnimationExpressions({
-		sticker,
-		timeVariable: localUppercaseTime,
-	}).opacity;
-	const opacityKeyframed = (keyframes.opacity?.length ?? 0) > 0;
-	if (opacityKeyframed || opacity < 1 || alphaAnimation !== "(1)") {
+	if (needsAlpha) {
 		const alphaLabel = `${labelPrefix}_alpha`;
 		const opacityValue = keyframedPropertyExpression({
 			keyframes,
