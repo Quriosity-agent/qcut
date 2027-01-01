@@ -32,13 +32,11 @@ class Convergence {
 #ifdef QCUT_METAL_AE_MOTION
     if (!ready) ready = ae::metalConvergenceGrain(image, offsets_, seed);
 #endif
-    const auto scale = ae::PrintGrain::displacementScale(image);
     sequenceLightPass<4096>(image, noise_, [&](float x, float y, std::size_t i) {
       auto& pair = offsets_[i / 4];
       if (!ready) {
         const float u = x / image.width, v = (image.height - y) / image.height;
-        pair = {ae::PrintGrain::displacement(scale, u, v, seed),
-                ae::PrintGrain::displacement(scale, u, v, seed + 2)};
+        pair = ae::PrintGrain::PlateGrain(image, u, v).displacement(seed);
       }
       // The radial mask modifies the displacement field before warping.
       const auto radial =
@@ -211,7 +209,10 @@ class Convergence {
             chain[k] = chain[k - 1];
           } else {
             sequenceLightPass<2048>(small, chain[k], [&](float x, float y, std::size_t) {
-              return sequence::toBytes(sequence::sample(image, src, x / small.width, y / small.height));
+              auto c = sequence::sample(image, src, x / small.width, y / small.height);
+              // The unblurred pass writes filtered UNORM samples directly.
+              for (auto& channel : c) channel = std::floor(channel + .5f);
+              return c;
             });
           }
           continue;
@@ -258,11 +259,12 @@ class Convergence {
         incoming ? ConvergenceMotion::ramp(t, 49, 57, ConvergenceMotion::smooth)
                  : ConvergenceMotion::ramp(t * (89. / 60), 3, 11, ConvergenceMotion::smooth, 1, 0);
     thresholds(image, src, incoming, controls);
-    sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) {
+    auto backdrop = [&](std::size_t i) {
       auto c = readColor(src, i);
       for (auto& ch : c) ch *= base;
       return c;
-    });
+    };
+    bool composed = false;
     for (int k = 0; k < 4; ++k) {
       auto band = bands[k];
       band.warp = delayed[k == 3 ? 2 : k].warp;
@@ -308,11 +310,16 @@ class Convergence {
           const float alpha = c[3] / 255;
           for (auto& channel : c) channel = sequence::toByte(channel / 255 * alpha);
         }
-        auto result = readColor(dst, i);
+        // The first visible band shares a pass with the fractional backdrop.
+        auto result = composed ? readColor(dst, i) : backdrop(i);
         for (int j = 0; j < 4; ++j)
           result[j] = result[j] * (1 - band.alpha * c[3] / 255) + c[j] * band.alpha;
         return result;
       });
+      composed = true;
+    }
+    if (!composed) {
+      sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) { return backdrop(i); });
     }
   }
 
