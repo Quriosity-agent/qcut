@@ -124,6 +124,40 @@ class Peel {
     }
   };
 
+  Color material(const Sampler& image, Pixels src, const Vertex& a, const Vertex& b,
+                 const Vertex& c, double progress, float da, float db, float dc, float d) const {
+    const float extent = std::max(image.width, image.height);
+    const auto interpolate = [&](float Vertex::*member) {
+      return (da * a.*member + db * b.*member + dc * c.*member) / d;
+    };
+    const float atlasU = interpolate(&Vertex::u), atlasV = interpolate(&Vertex::v);
+    const float u = .5f + (atlasU - .5f) * extent / image.width;
+    const float v = .5f + (atlasV - .5f) * extent / image.height;
+    // The bottom edge stays clamped unless the horizontal tile also wraps.
+    const bool wrap = u < .01f || u > .99f || v < .01f;
+    const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
+    const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
+    const auto direction = [&](float Vertex::*x, float Vertex::*y, float Vertex::*z) {
+      return Vector{interpolate(x), interpolate(y), interpolate(z)}.unit();
+    };
+    auto normal = direction(&Vertex::nx, &Vertex::ny, &Vertex::nz);
+    if (normalMap_) {
+      const auto tangent = direction(&Vertex::tx, &Vertex::ty, &Vertex::tz);
+      const auto bitangent = direction(&Vertex::bx, &Vertex::by, &Vertex::bz);
+      const auto map = sequence::sample(normalMap_->size, normalMap_->pixels, atlasU, 1 - atlasV);
+      const auto detail = Vector{map[0] - 127.5f, map[1] - 127.5f, map[2] - 127.5f}.unit();
+      // Normalize the 1% fabric perturbation before mixing interpolated basis vectors.
+      constexpr float strength = .01f;
+      const auto bump = (Vector{0, 0, 1 - strength} + detail * strength).unit();
+      normal = tangent * bump.x + bitangent * bump.y + normal * bump.z;
+    }
+    return Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+  }
+
+#ifdef QCUT_METAL_PEEL
+  bool rasterMetal(const Sampler& image, Pixels src, double progress);
+#endif
+
   void raster(const Sampler& image, Pixels src, Vertex a, Vertex b, Vertex c, double progress,
               int begin, int end) {
     const float extent = std::max(image.width, image.height);
@@ -140,35 +174,23 @@ class Peel {
       auto& stored = depth_[offset / 4];
       if (d <= stored || d < 1 / (camera + 4)) return readColor(sheet_, offset);
       stored = d;
-      const auto interpolate = [&](float Vertex::*member) {
-        return (da * a.*member + db * b.*member + dc * c.*member) / d;
-      };
-      const float atlasU = interpolate(&Vertex::u), atlasV = interpolate(&Vertex::v);
-      const float u = .5f + (atlasU - .5f) * extent / image.width;
-      const float v = .5f + (atlasV - .5f) * extent / image.height;
-      // The bottom edge stays clamped unless the horizontal tile also wraps.
-      const bool wrap = u < .01f || u > .99f || v < .01f;
-      const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
-      const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
-      const auto direction = [&](float Vertex::*x, float Vertex::*y, float Vertex::*z) {
-        return Vector{interpolate(x), interpolate(y), interpolate(z)}.unit();
-      };
-      auto normal = direction(&Vertex::nx, &Vertex::ny, &Vertex::nz);
-      if (normalMap_) {
-        const auto tangent = direction(&Vertex::tx, &Vertex::ty, &Vertex::tz);
-        const auto bitangent = direction(&Vertex::bx, &Vertex::by, &Vertex::bz);
-        const auto map = sequence::sample(normalMap_->size, normalMap_->pixels, atlasU, 1 - atlasV);
-        const auto detail = Vector{map[0] - 127.5f, map[1] - 127.5f, map[2] - 127.5f}.unit();
-        // Normalize the 1% fabric perturbation before mixing interpolated basis vectors.
-        constexpr float strength = .01f;
-        const auto bump = (Vector{0, 0, 1 - strength} + detail * strength).unit();
-        normal = tangent * bump.x + bitangent * bump.y + normal * bump.z;
-      }
-      const auto lit = Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+      const auto lit = material(image, src, a, b, c, progress, da, db, dc, d);
       // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
       return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
     };
     ae::rasterTriangle<ae::MeshRaster::SnappedTopLeft>(image, sheet_, va, vb, vc, shade, begin, end);
+  }
+
+  void rasterCPU(const Sampler& image, Pixels a, double p) {
+    depth_.assign(sheet_.size() / 4, 0);
+    ae::parallelRows<65536>(image, [&](std::size_t begin, std::size_t end) {
+      for (std::size_t i = 0; i < vertices_.size(); i += 3) {
+        std::array<Vertex, 4> polygon{};
+        const auto count = clip(vertices_.data() + i, polygon);
+        for (int j = 2; j < count; ++j)
+          raster(image, a, polygon[0], polygon[j - 1], polygon[j], p, begin, end);
+      }
+    });
   }
 
  public:
@@ -186,16 +208,11 @@ class Peel {
               Pixels a, Pixels b, Output out, double p) {
     ae::peelFrame(archive, plate, p, vertices_, normalMap_.has_value());
     if (normalMap_) archive.fetch(*normalMap_, 0, true);
-    depth_.assign(out.size() / 4, 0);
     sheet_.assign(out.size(), 0);
-    ae::parallelRows<65536>(image, [&](std::size_t begin, std::size_t end) {
-      for (std::size_t i = 0; i < vertices_.size(); i += 3) {
-        std::array<Vertex, 4> polygon{};
-        const auto count = clip(vertices_.data() + i, polygon);
-        for (int j = 2; j < count; ++j)
-          raster(image, a, polygon[0], polygon[j - 1], polygon[j], p, begin, end);
-      }
-    });
+#ifdef QCUT_METAL_PEEL
+    if (!rasterMetal(image, a, p))
+#endif
+      rasterCPU(image, a, p);
     archive.fetch(shadowMask_, 0);
     shadow.draw(image, sheet_, out, mask_, temp_);
     const float unit = std::min(image.width, image.height) / 1080.f;
