@@ -164,6 +164,9 @@ struct Turbulence {
     const bool unit = accumulation == Accumulation::Unit;
     std::optional<RasterGrid> raster;
     if (foldFrequency) raster.emplace(plane);
+#ifdef QCUT_METAL_AE_MOTION
+    if (raster && unit && sampleGradient == gradient && metalDisplacement(plane, out, *raster)) return;
+#endif
     float norm = 0, weight = 1;
     for (int i = 0; i < levels; ++i) {
       const float gain = std::min(1.f, levels - i) * (unit ? weight : std::pow(.6f, float(i)));
