@@ -20,8 +20,11 @@ float brightness(float4 color) {
 
 fragment float4 splitBands(Frame p [[stage_in]], texture2d<float> image [[texture(0)]],
                            texture2d<float> key [[texture(1)]], constant float4& cut [[buffer(0)]]) {
-  float luma = brightness(image.sample(linear, p.uv));
-  float keyed = brightness(key.sample(linear, p.uv));
+  // Preserve bottom-origin raster interpolation up to the luminance threshold.
+  // Flipping the vertices instead moves some samples across a subtexel tie.
+  float2 uv(p.uv.x, 1.f - p.uv.y);
+  float luma = brightness(image.sample(linear, uv));
+  float keyed = brightness(key.sample(linear, uv));
   float4 mask = step(cut / 255.f, float4(luma, keyed, luma, luma));
   return float4(1 - mask.rg, mask.ba);
 }
@@ -33,6 +36,7 @@ fragment float4 applyKey(Frame p [[stage_in]], texture2d<float> image [[texture(
 
 fragment float4 blur(Frame p [[stage_in]], texture2d<float> image [[texture(0)]],
                      constant float4& settings [[buffer(0)]]) {
+  if (settings.w > 1) p.uv.y = 1.f - p.uv.y;
   float gamma = settings.w > 0 ? 2.2f : 2.4f;
   float spread = settings.w > 0 ? 3.75f : 4.f;
   constexpr float weight = .099735f;
@@ -149,12 +153,16 @@ bool draw(id<MTLCommandBuffer> command, id<MTLRenderPipelineState> pipeline, Sur
   return true;
 }
 
+enum class FilterInput { Halo, Band, Threshold };
+
 bool filter(id<MTLCommandBuffer> command, const Sampler& image, Surface src, Surface temp,
-            Surface dest, float radius, float dx, float dy, bool mask) {
+            Surface dest, float radius, float dx, float dy, FilterInput input) {
   const float step = std::min(image.width, image.height) / 720.f;
-  const float mode = mask ? 1.f : 0.f;
+  const float mode = input == FilterInput::Halo ? 0.f : 1.f;
+  // Only the first pass reads the bottom-up threshold surface.
+  const float firstMode = input == FilterInput::Threshold ? 2.f : mode;
   auto blur = accelerator().blur;
-  return draw(command, blur, temp, {dx * step / image.width, 0, radius, mode}, std::array{src}) &&
+  return draw(command, blur, temp, {dx * step / image.width, 0, radius, firstMode}, std::array{src}) &&
          draw(command, blur, dest, {0, dy * step / image.height, radius, mode}, std::array{temp});
 }
 
@@ -184,7 +192,7 @@ bool ConvergenceBlur::metalMasks(const Sampler& image, const Sampler& small, Pix
     // thresholds operate on the original image sampled at mask resolution.
     const auto gate = [&](Surface keyed, Surface target, Params values, float radius) {
       return draw(command, gpu.masks, split, values, std::array{input, keyed}) &&
-             filter(command, image, split, scratch, target, radius, 1, 1, true);
+             filter(command, image, split, scratch, target, radius, 1, 1, FilterInput::Threshold);
     };
     if (!gate(input, low, {0, 0, cutoffs[0], 0}, 33) ||
         !draw(command, gpu.key, base, {}, std::array{input, low}) ||
@@ -218,7 +226,7 @@ bool ConvergenceBlur::metalHalo(const Sampler& image, const Sampler& small, Outp
       }
       auto dest = ae::rgbaSurface(gpu.device, small, intermediate);
       if (!dest || !filter(command, image, layers[i], temp, dest, taps,
-                            glowX * spacing, glowY * spacing, false)) return false;
+                            glowX * spacing, glowY * spacing, FilterInput::Halo)) return false;
       layers[i + 1] = dest;
     }
     if (!draw(command, gpu.combine, result, {0, 0, 0, intensity}, layers) ||
@@ -246,7 +254,8 @@ bool ConvergenceBlur::metalBand(const Sampler& image, const Sampler& small, Pixe
     if (!layer) {
       auto scratch = ae::rgbaSurface(gpu.device, target, intermediate);
       auto dark = ae::rgbaSurface(gpu.device, target, intermediate);
-      if (!scratch || !dark || !filter(command, image, band, scratch, dark, taps, 1, 1, true))
+      if (!scratch || !dark ||
+          !filter(command, image, band, scratch, dark, taps, 1, 1, FilterInput::Band))
         return false;
       band = dark;
     }
