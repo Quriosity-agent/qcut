@@ -126,6 +126,16 @@ void padding(const Card& card) {
   for (double t : {1., 0., 3.}) assert(pose(window, t).localPadding);
 }
 
+void inflated(const Card& card) {
+  auto window = load(card);
+  const auto before = pose(window, 1);
+  assert(before.degrees == 0 && before.horizontalFov == 0);
+  window.inflatedPlate = true;
+  const auto after = pose(window, 1);
+  assert(after.localPadding && after.horizontalFov == 39.6);
+  assert(after.cx == before.cx && after.cy == before.cy);
+}
+
 void childPath(const Card& card) {
   const auto window = load(card);
   for (int step : telling) {
@@ -293,6 +303,7 @@ int main(int argc, char** argv) {
   const std::string_view name = argv[1], axis = argv[2];
   const Card card{axis == "cx"};
   if (name == "padding") padding(card);
+  else if (name == "inflated") inflated(card);
   else if (name == "child path") childPath(card);
   else if (name == "inset") inset(card);
   else if (name == "boundary") boundary(card);
@@ -319,7 +330,7 @@ class WindowTrackTests(unittest.TestCase):
                 input=PROBE, text=True, check=True, timeout=90, cwd=directory,
             )
             media = {**os.environ, "QCUT_TRANSITION_MEDIA_ROOT": directory}
-            for name in ("padding", "child path", "inset", "boundary", "endpoints", "controls",
+            for name in ("padding", "inflated", "child path", "inset", "boundary", "endpoints", "controls",
                          "feather", "stationary", "portrait", "seeking"):
                 for axis in ("cx", "cy"):
                     with self.subTest(name, axis=axis):
