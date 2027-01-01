@@ -1,6 +1,22 @@
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { transitionBridgeEnvironment } from "../jianying-transition/render.js";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import {
+	referenceRevision,
+	transitionBridgeEnvironment,
+	referenceCommand,
+} from "../jianying-transition/reference-bridge.js";
+import {
+	bridgeAdvertises,
+	resolveJianyingTransitionBridge,
+} from "../jianying-transition/bridge-resolver.js";
+
+vi.mock("../jianying-transition/bridge-resolver.js", () => ({
+	JIANYING_TRANSITION_FINISH_CAPABILITY: "transition-finish",
+	bridgeAdvertises: vi.fn(),
+	resolveJianyingTransitionBridge: vi.fn(),
+}));
 import { jianyingModelDirectory } from "../jianying-effect/model-directory.js";
 
 vi.mock("../jianying-effect/model-directory.js", () => ({
@@ -15,7 +31,7 @@ const transition = {
 describe("native transition model lookup", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
-		vi.mocked(jianyingModelDirectory).mockReset();
+		vi.resetAllMocks();
 	});
 
 	it.each([
@@ -47,5 +63,104 @@ describe("native transition model lookup", () => {
 		});
 		expect(env.JY_MODEL_DIRECTORY).toBeUndefined();
 		expect(jianyingModelDirectory).not.toHaveBeenCalled();
+	});
+});
+
+describe("native reference bridge selection", () => {
+	const heat = {
+		presetId: "jianying-local-7112344011737666061",
+		packageHash: "9ddbaf68f325c10f04ba84f22272cf40",
+		platform: "darwin" as const,
+		arch: "arm64",
+	};
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.resetAllMocks();
+	});
+
+	it("prefers the transition runtime and skips ordinary files", () => {
+		const root = mkdtempSync(path.join(os.tmpdir(), "qcut-camera-"));
+		try {
+			const models = path.join(root, "Models", "app-bundle");
+			mkdirSync(models, { recursive: true });
+			writeFileSync(path.join(root, "Models", "user-cache"), "");
+			vi.stubEnv("QCUT_JIANYING_EFFECT_MODEL_ROOT", "");
+			vi.mocked(jianyingModelDirectory).mockReturnValue("other");
+			const settings = { transition, runtimeRoot: root };
+			expect(transitionBridgeEnvironment(settings).JY_MODEL_DIRECTORY).toBe(
+				models
+			);
+			vi.stubEnv("QCUT_JIANYING_EFFECT_MODEL_ROOT", "other");
+			expect(transitionBridgeEnvironment(settings).JY_MODEL_DIRECTORY).toBe(
+				"other"
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("uses decoded aliases only for the exact Apple silicon thermal recipe", () => {
+		expect(referenceRevision(heat)).toBe("transition-etc2");
+		expect(referenceRevision({ ...heat, platform: "linux" })).toBeUndefined();
+		expect(referenceRevision({ ...heat, arch: "x64" })).toBeUndefined();
+		expect(referenceRevision({ ...heat, packageHash: "old" })).toBeUndefined();
+		expect(referenceRevision({ ...heat, presetId: "other" })).toBeUndefined();
+	});
+
+	it("keeps an untreated reference available and strips inherited adapter options", () => {
+		vi.stubEnv("JY_TRANSITION_TEXTURE_MODE", "thermal-etc2");
+		vi.stubEnv("JY_MODEL_DIRECTORY", "inherited");
+		vi.stubEnv("QCUT_JIANYING_TRANSITION_RAW", "1");
+		expect(referenceRevision(heat)).toBeUndefined();
+		const env = transitionBridgeEnvironment({ transition });
+		expect(env.JY_MODEL_DIRECTORY).toBeUndefined();
+		expect(env.JY_TRANSITION_TEXTURE_MODE).toBeUndefined();
+		expect(jianyingModelDirectory).not.toHaveBeenCalled();
+	});
+
+	it("keeps ordinary renders on the selected bridge without invoking discovery again", async () => {
+		await expect(
+			referenceCommand({ bridgePath: "old", env: {} })
+		).resolves.toBe("old");
+		expect(bridgeAdvertises).not.toHaveBeenCalled();
+		expect(resolveJianyingTransitionBridge).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ env: { JY_MODEL_DIRECTORY: "models" }, capability: "transition-models" },
+		{
+			env: { JY_TRANSITION_TEXTURE_MODE: "thermal-etc2" },
+			capability: "transition-etc2",
+		},
+	])("skips a stale binary when the recipe needs $capability", async ({
+		env,
+		capability,
+	}) => {
+		vi.mocked(bridgeAdvertises)
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(true);
+		vi.mocked(resolveJianyingTransitionBridge).mockResolvedValue("new");
+		await expect(referenceCommand({ bridgePath: "old", env })).resolves.toBe(
+			"new"
+		);
+		expect(bridgeAdvertises).toHaveBeenCalledWith({
+			bridgePath: "new",
+			tokens: ["transition-video", "transition-finish", capability],
+		});
+		expect(resolveJianyingTransitionBridge).toHaveBeenCalledWith({
+			requiredMode: "transition-video",
+			requiredCapability: capability,
+		});
+	});
+
+	it("reports missing support instead of returning frames from a broken bridge", async () => {
+		vi.mocked(bridgeAdvertises).mockResolvedValue(false);
+		vi.mocked(resolveJianyingTransitionBridge).mockResolvedValue(null);
+		await expect(
+			referenceCommand({
+				bridgePath: "old",
+				env: { JY_MODEL_DIRECTORY: "models" },
+			})
+		).rejects.toThrow("transition-models");
 	});
 });
