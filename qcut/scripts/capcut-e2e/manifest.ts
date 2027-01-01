@@ -6,8 +6,11 @@ import {
 	validateSourceAudioToneEvidence,
 } from "./audio-tone-evidence.js";
 import type { FontGlyphCoverageReport } from "./font-coverage-contract.js";
-import type { ToolVersionReport } from "./runtime.js";
-import { sha256File } from "./runtime.js";
+import {
+	EXPECTED_FFMPEG_VERSION,
+	sha256File,
+	type ToolVersionReport,
+} from "./runtime.js";
 import {
 	CAPCUT_E2E_FIXTURE_SPEC,
 	type CapCutE2eFixtureSpec,
@@ -452,10 +455,12 @@ export function validateManifest({
 		);
 	}
 	if (
-		manifest.ffmpeg.version !== "8.1.2" ||
-		manifest.ffprobe.version !== "8.1.2"
+		manifest.ffmpeg.version !== EXPECTED_FFMPEG_VERSION ||
+		manifest.ffprobe.version !== EXPECTED_FFMPEG_VERSION
 	) {
-		throw new Error("Manifest tools must both be QCut's bundled FFmpeg 8.1.2.");
+		throw new Error(
+			`Manifest tools must both be QCut's bundled FFmpeg ${EXPECTED_FFMPEG_VERSION}.`
+		);
 	}
 	if (
 		manifest.fontReports.ascii.missing.length > 0 ||
