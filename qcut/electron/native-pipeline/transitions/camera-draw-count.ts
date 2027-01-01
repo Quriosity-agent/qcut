@@ -9,17 +9,17 @@ function collageDrawCount({ draws }: { draws: readonly number[] }) {
 		if (draw === undefined) throw new Error("Missing camera layout draw.");
 		return draw === 0.5 ? a < b : draw < 0.5;
 	}
-	function partition({ tiles }: { tiles: number[] }): void {
-		if (tiles.length <= 6) {
-			for (let i = 1; i < tiles.length; i++) {
-				let j = i;
-				while (j > 0 && !before({ a: tiles[j - 1], b: tiles[j] })) {
-					[tiles[j - 1], tiles[j]] = [tiles[j], tiles[j - 1]];
-					j--;
-				}
+	function insertionSort({ tiles }: { tiles: number[] }) {
+		for (let i = 1; i < tiles.length; i++) {
+			let j = i;
+			while (j > 0 && !before({ a: tiles[j - 1], b: tiles[j] })) {
+				[tiles[j - 1], tiles[j]] = [tiles[j], tiles[j - 1]];
+				j--;
 			}
-			return;
 		}
+	}
+
+	function choosePivot({ tiles }: { tiles: number[] }) {
 		const step = Math.floor(tiles.length / 4);
 		const a = step,
 			b = 2 * step,
@@ -28,6 +28,11 @@ function collageDrawCount({ draws }: { draws: readonly number[] }) {
 		let pivot = b;
 		if (first !== before({ a: tiles[b], b: tiles[c] }))
 			pivot = before({ a: tiles[a], b: tiles[c] }) === first ? c : a;
+		return pivot;
+	}
+
+	function partitionAroundPivot({ tiles }: { tiles: number[] }) {
+		const pivot = choosePivot({ tiles });
 		[tiles[0], tiles[pivot]] = [tiles[pivot], tiles[0]];
 		let left = 1,
 			right = tiles.length - 1;
@@ -42,6 +47,15 @@ function collageDrawCount({ draws }: { draws: readonly number[] }) {
 			left++;
 		}
 		tiles[0] = tiles[left - 1];
+		return left;
+	}
+
+	function partition({ tiles }: { tiles: number[] }): void {
+		if (tiles.length <= 6) {
+			insertionSort({ tiles });
+			return;
+		}
+		const left = partitionAroundPivot({ tiles });
 		const low = tiles.slice(0, left - 1);
 		const high = tiles.slice(left);
 		// The smaller side consumes its draws first, with left winning ties.
