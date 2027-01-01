@@ -53,6 +53,42 @@ describe("native transition model lookup", () => {
 		expect(env.JY_MODEL_DIRECTORY).toBeUndefined();
 	});
 
+	it("refreshes camera previews when model directories appear or move", () => {
+		const root = mkdtempSync(path.join(os.tmpdir(), "qcut-model-cache-"));
+		const identity = {
+			presetId: transition.id,
+			packageHash: transition.metadataMd5,
+		};
+		try {
+			vi.stubEnv("QCUT_JIANYING_RUNTIME_ROOT", root);
+			vi.stubEnv("JY_RUNTIME_ROOT", "");
+			vi.stubEnv("QCUT_JIANYING_EFFECT_MODEL_ROOT", "");
+			vi.stubEnv("QCUT_JIANYING_TRANSITION_RAW", "");
+			vi.mocked(jianyingModelDirectory).mockReturnValue(null);
+			const missing = referenceRevision(identity);
+			const folder = path.join(root, "Models", "user-cache");
+			mkdirSync(folder, { recursive: true });
+			const installed = referenceRevision(identity);
+			expect(installed).not.toBe(missing);
+			expect(referenceRevision(identity)).toBe(installed);
+			expect(installed).not.toContain(root);
+			const override = path.join(root, "override");
+			mkdirSync(override);
+			vi.stubEnv("QCUT_JIANYING_EFFECT_MODEL_ROOT", override);
+			vi.mocked(jianyingModelDirectory).mockReturnValue(override);
+			const configured = referenceRevision(identity);
+			expect(configured).not.toBe(installed);
+			rmSync(folder, { recursive: true });
+			expect(referenceRevision(identity)).toBe(configured);
+			vi.mocked(jianyingModelDirectory).mockReturnValue(null);
+			expect(referenceRevision(identity)).toBe(missing);
+			vi.stubEnv("QCUT_JIANYING_TRANSITION_RAW", "1");
+			expect(referenceRevision(identity)).toBeUndefined();
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it.each([
 		{ id: "other" },
 		{ metadataMd5: "other" },
