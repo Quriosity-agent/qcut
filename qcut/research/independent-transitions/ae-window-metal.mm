@@ -111,7 +111,7 @@ struct Screen {
   float4x4 view, projection;
   float4 crop, transform;
   float opacity, reveal;
-  uint full, second, overlay, localPadding, white, mirror;
+  uint full, second, overlay, localPadding, white, mirror, bottomTexture;
 };
 
 kernel void cropScreen(texture2d<float> src [[texture(0)]],
@@ -169,6 +169,11 @@ fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buff
   if (!all(uv >= 0 && uv <= 1)) return back;
   const float depth = p.view[3].z + dot(2 * uv - 1, float2(p.view[0].z, p.view[1].z));
   if (depth >= 0) return back;
+  if (p.bottomTexture) {
+    // Half-subtexel ties belong to the source texture before the Y flip.
+    float lattice = src.get_height() * 256.f;
+    uv.y = floor(uv.y * lattice + .5f) / lattice;
+  }
   const float4 layer = src.sample(linear, float2(uv.x, 1 - uv.y)) * p.opacity;
   if (p.white) return normal(back, layer.aaaa);
   return p.full ? mix(layer, back, p.reveal) : normal(back, layer);
