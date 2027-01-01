@@ -56,7 +56,7 @@ bool checkProjectedRed(const Sampler& grid) {
 
 bool checkDisplacement(const Sampler& grid) {
   using Offset = std::array<float, 2>;
-  const auto scale = PrintGrain::displacementScale(grid);
+  bool secondaryLattice = false;
   std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
   if (metalConvergenceGrain(grid, std::span(field).first(field.size() - 1), 0)) return false;
   for (float seed : {0.f, 16.667f, 75.f}) {
@@ -66,16 +66,16 @@ bool checkDisplacement(const Sampler& grid) {
     for (std::size_t y = 0; y < grid.height; ++y) {
       for (std::size_t x = 0; x < grid.width; ++x) {
         const std::size_t i = y * grid.width + x;
-        if (field[i][1] != next[i][0]) return false;
+        secondaryLattice |= field[i][1] != next[i][0];
         const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+        const auto expected = PrintGrain::PlateGrain(grid, u, v).displacement(seed);
         for (int k = 0; k < 2; ++k) {
-          const float expected = PrintGrain::displacement(scale, u, v, seed + 2 * k);
-          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected) > .5f) return false;
+          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected[k]) > .5f) return false;
         }
       }
     }
   }
-  return true;
+  return grid.width == 1 || secondaryLattice;
 }
 
 bool checkRadialPhase() {
@@ -154,8 +154,8 @@ int main() {
         !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
     for (std::size_t y = 0; y < grid.height; ++y) {
       for (std::size_t x = 0; x < grid.width; ++x) {
-        const float u = (x + .5f) / grid.height, v = 1 - (y + .5f) / grid.height;
-        const float expected = PrintGrain::particle(u, v, power);
+        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+        const float expected = PrintGrain::PlateGrain(grid, u, v).particle(power);
         const float actual = noise[y * grid.width + x];
         if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return 36;
       }
