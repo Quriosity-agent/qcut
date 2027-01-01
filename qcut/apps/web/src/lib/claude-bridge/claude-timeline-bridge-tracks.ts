@@ -371,6 +371,7 @@ function applyTrackOperation(
 			presetId: transition.presetId,
 			engine: transition.engine,
 			packageHash: transition.packageHash,
+			cameraLayout: transition.cameraLayout,
 			type: transition.type as ClipTransition["type"],
 			duration: transition.duration,
 			direction: transition.direction,
