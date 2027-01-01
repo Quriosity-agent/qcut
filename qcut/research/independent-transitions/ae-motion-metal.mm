@@ -57,22 +57,29 @@ float2 grainTexel(float2 uv, float aspect, float scale) {
   return fma(uv, float2(aspect * scale, scale), float2(0.f)) * (1.f / scale);
 }
 
-float plateOctave(float2 a, float2 b, float count, float seed, bool unit = false) {
+float plateOctave(float2 a, float2 b, float count, float seed, bool particle = false) {
   float first = paperNoise(a * count, 500.f / count, seed);
   float second = paperNoise(b * count, 300.f / count, seed);
-  if (unit) return (.5f + .5f * first) * .6f + (.5f + .5f * second) * .4f;
-  return mix(first, second, .4f);
+  if (particle) return (.5f + .5f * first) * .6f + (.5f + .5f * second) * .4f;
+  return fma(.6f, fma(.5f, first, .5f), .4f * fma(.5f, second, .5f));
 }
 
-fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p [[buffer(0)]]) {
+fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4* p [[buffer(0)]]) {
+  // Keep normalized octaves and the shader reciprocal. Folding this into a
+  // signed, byte-scaled field moves some displacement samples across a half byte.
+  float power = 2.f / p[1].x;
+  float count = exp2(floor(power));
   float2 dye;
   for (int k = 0; k < 2; ++k) {
-    float seed = p.z + float(k * 2);
-    float2 a = k ? grainTexel(pixel.uv, p.w, 500.f) : pixel.uv * float2(p.x, 1.f);
-    float2 b = k ? grainTexel(pixel.uv, p.w, 300.f) : pixel.uv * float2(p.y, 1.f);
-    dye[k] = mix(plateOctave(a, b, 512.f, seed), plateOctave(a, b, 1024.f, seed), 1.f / 11);
+    float seed = p[0].z + float(k * 2);
+    float2 a = k ? grainTexel(pixel.uv, p[0].w, 500.f) : pixel.uv * float2(p[0].x, 1.f);
+    float2 b = k ? grainTexel(pixel.uv, p[0].w, 300.f) : pixel.uv * float2(p[0].y, 1.f);
+    const float low = plateOctave(a, b, count, seed);
+    const float high = plateOctave(a, b, count * 2, seed);
+    const float tone = mix(low, high, fract(power));
+    dye[k] = fma(tone - .5f, fma(p[1].z, 10.f, 1.f), .5f);
   }
-  return dye * (255.f * .88f);
+  return ((dye - .5f) * 2.f) * p[1].y;
 }
 
 fragment float4 scatterWarp(Varying pixel [[stage_in]], texture2d<float> layer [[texture(0)]],
@@ -505,10 +512,17 @@ bool metalConvergenceFlow(const Sampler& image, Pixels layer, const Sampler& flo
   return motionPass<std::array<float, 4>>(image, map, dst, params, &MotionGPU::warp, nullptr, &flow, layer);
 }
 
-bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
+bool metalConvergenceOffsets(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
   const auto [x, y] = PrintGrain::displacementScale(image);
-  const std::array params{x, y, seed, float(image.width) / image.height};
+  const std::array params{x, y, seed, float(image.width) / image.height, .22f, .08f, 1.f, 0.f};
   return motionPass(image, {}, noise, params, &MotionGPU::convergenceGrain);
+}
+
+bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
+  if (!metalConvergenceOffsets(image, noise, seed)) return false;
+  for (auto& pair : noise)
+    for (float& value : pair) value *= 255;
+  return true;
 }
 
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
