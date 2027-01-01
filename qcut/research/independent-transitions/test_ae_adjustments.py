@@ -57,6 +57,20 @@ class AdjustmentTests(MediaFixture):
         np.testing.assert_array_equal(plate, self.frames(image, blur, plate=plate, width=32, height=32)[4])
         self.frames(image, blur | {"strength": 1}, plate=plate, width=1, height=1)
 
+    def test_dither_uses_a_distinct_phase_and_direction_per_axis(self):
+        stripe = np.zeros((64, 64, 4), np.uint8)
+        stripe[30:34] = 255
+        for vertical, expected in [(True, [128, 127, 125, 125]), (False, [129, 130, 131, 130])]:
+            with self.subTest(vertical=vertical):
+                self.recipe["graph"] = [dict(id="soft", op="axis-blur", inputs=["B"],
+                                             vertical=vertical, dither=.5, amount=100, quality=.25)]
+                self.build(replace=True)
+                plate = stripe if vertical else stripe.transpose(1, 0, 2)
+                frames = self.render_frames(plate, plate, n=5)
+                edge = frames[2, 28, :4, 0] if vertical else frames[2, :4, 28, 0]
+                np.testing.assert_allclose(edge, expected, atol=1)
+                np.testing.assert_array_equal(frames[1], frames[3])
+
     def test_canvas_relative_to_height(self):
         motion = dict(width=.5, height=.5, panX=.25)
         layer = dict(source="image", asset="plate+.png", crop="canvas", motion=motion)
