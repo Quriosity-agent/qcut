@@ -2,18 +2,20 @@
 
 import unittest
 
-from cpp_probe import run_metal_probe
+from cpp_probe import run_cpp_probe, run_metal_probe
 
 
 PROBE = r"""
-#include "ae-metal.hpp"
-#include "sequence-convergence-blur.hpp"
 #include "sequence-convergence-resolve.hpp"
 #include <cassert>
 
 using namespace qcut::transitions;
-using Blur = ConvergenceBlur;
 using Buffer = std::vector<std::uint8_t>;
+
+#ifdef QCUT_METAL_CONVERGENCE
+#include "ae-metal.hpp"
+#include "sequence-convergence-blur.hpp"
+using Blur = ConvergenceBlur;
 
 void masks() {
   const Sampler image(7, 11), small(2, 3);
@@ -94,6 +96,16 @@ void maskedBands() {
   assert(!Blur::metalBand(image, mask, src, alpha, image, alpha, 0, 0));
 }
 
+#endif
+
+void resolve(const ConvergenceResolve& pass, const Sampler& image, Output out) {
+#ifdef QCUT_METAL_CONVERGENCE
+  assert(pass.metal(image, out));
+#else
+  pass.render(image, out);
+#endif
+}
+
 void composite() {
   const Sampler image(7, 5);
   Buffer left(7 * 5 * 4), right(left.size()), background(left.size()), out(left.size());
@@ -104,9 +116,10 @@ void composite() {
     background[i + 3] = 255;
   }
   ConvergenceResolve pass{left, right, background, grade, sparks, matte, 0, 0, 1, 1};
-  assert(pass.metal(image, out) && out == background);
+  resolve(pass, image, out);
+  assert(out == background);
   std::fill(matte.begin() + matte.size() / 2, matte.end(), 0);
-  assert(pass.metal(image, out));
+  resolve(pass, image, out);
   for (std::size_t i = 0; i < out.size(); i += 4) {
     const auto y = i / (7 * 4);
     if (y < 2) assert(out[i] == 0 && out[i + 1] == 0);
@@ -117,16 +130,32 @@ void composite() {
     right[i] = i;
     right[i + 3] = 255;
   }
-  assert(pass.metal(image, out) && out == right);
+  resolve(pass, image, out);
+  assert(out == right);
+#ifdef QCUT_METAL_CONVERGENCE
   assert(!pass.metal(image, Output(out).subspan(4)));
   pass.fill = NAN;
   assert(!pass.metal(image, out));
   pass.fill = 1;
   pass.matte = Pixels(matte).subspan(4);
   assert(!pass.metal(image, out));
+#endif
+}
+
+void zoomTies() {
+  const Sampler image(3, 4);
+  Buffer clear(3 * 4 * 4), background(clear.size()), out(clear.size());
+  Buffer grade(512 * 512 * 4), sparks(720 * 720 * 4), matte(500 * 500 * 4, 255);
+  for (std::size_t i = 0; i < background.size(); i += 4)
+    background[i] = (i / 12) % 2 ? 224 : 0;
+  ConvergenceResolve pass{clear, clear, background, grade, sparks, matte, 0, 0, 256.f / 213, 1};
+  resolve(pass, image, out);
+  // The first row lands on a 1/256-texel tie, rounding to 25% of the next row.
+  assert(out[0] == 56);
 }
 
 int main() {
+#ifdef QCUT_METAL_CONVERGENCE
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
   masks();
   if (@available(macOS 10.15, *)) {
@@ -134,12 +163,17 @@ int main() {
   }
   glow();
   maskedBands();
+#endif
   composite();
+  zoomTies();
 }
 """
 
 
 class ConvergenceMetalTests(unittest.TestCase):
+    def test_cpu_composite(self):
+        run_cpp_probe(PROBE)
+
     def test_thresholds_and_light_passes(self):
         run_metal_probe(PROBE, implementation="sequence-convergence-metal.mm",
                         feature="CONVERGENCE")
