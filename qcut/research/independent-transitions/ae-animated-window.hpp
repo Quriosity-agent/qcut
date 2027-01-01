@@ -89,7 +89,7 @@ struct AnimatedWindow {
   std::optional<Track<2>> parentPath;
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
-  bool softKey = false;
+  bool softKey = false, inflatedPlate = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false, portraitCard = false;
 
@@ -216,8 +216,9 @@ struct AnimatedWindow {
     WindowPlacement<Real> pose{Real(origin[0]), Real(origin[1]), Real(width.value(t)),
                                Real(height.value(t)), angle, radius.at(t), feather.at(t),
                                alpha, inner, mirror};
-    pose.localPadding = localPadding || portraitCard;
-    if (portraitCard) pose.horizontalFov = 39.6;
+    pose.localPadding = localPadding || portraitCard || inflatedPlate;
+    // Even an upright inflated plate passes through the camera before displacement.
+    if (inflatedPlate || (portraitCard && angle != 0)) pose.horizontalFov = 39.6;
     pose.halfOpen = halfOpen;
     pose.softKey = softKey && !backing;
     if (path) {
