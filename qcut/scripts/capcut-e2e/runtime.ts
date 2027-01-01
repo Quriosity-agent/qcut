@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
-const EXPECTED_FFMPEG_VERSION = "8.1.2";
+export const EXPECTED_FFMPEG_VERSION = "9.1";
 const COMMAND_TIMEOUT_MILLISECONDS = 120_000;
 const MAXIMUM_COMMAND_OUTPUT_BYTES = 4 * 1024 * 1024;
 
@@ -118,7 +118,7 @@ export function getBundledTargetKey({
 		targetKey !== "win32-x64"
 	) {
 		throw new Error(
-			`QCut has no bundled FFmpeg 8.1.2 target for ${targetKey}.`
+			`QCut has no bundled FFmpeg ${EXPECTED_FFMPEG_VERSION} target for ${targetKey}.`
 		);
 	}
 	return targetKey;
@@ -162,6 +162,18 @@ export async function requireBundledToolVersion({
 		args: ["-version"],
 		command: toolPath,
 	});
+	return parseBundledToolVersion({ tool, toolPath, stdout, stderr });
+}
+
+export function parseBundledToolVersion({
+	tool,
+	toolPath,
+	stdout,
+	stderr,
+}: CommandResult & {
+	tool: CapCutE2eTool;
+	toolPath: string;
+}): ToolVersionReport {
 	const banner = `${stdout}\n${stderr}`
 		.split(/\r?\n/)
 		.map((line) => line.trim())
