@@ -166,14 +166,15 @@ struct Turbulence {
     });
   }
 
-  void draw(const Sampler& image, Pixels src, Output out, std::vector<std::uint8_t>& scratch) const {
+  void draw(const Sampler& image, Pixels src, Output out, std::vector<std::uint8_t>& scratch,
+            bool foldFrequency = false) const {
     if (amount == 0) {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
     const Sampler plane(std::max(1.f, image.width * quality), std::max(1.f, image.height * quality));
     scratch.resize(plane.width * plane.height * 4);
-    displacement(plane, scratch);
+    displacement(plane, scratch, gradient, foldFrequency);
     const float scale = amount * 3 * std::min(image.width, image.height) *
                         std::clamp(pitch, .01f, 1.f);
     warp(image, src, out, plane, scratch, scale, image);
