@@ -39,6 +39,27 @@ class PrintTests(MediaFixture):
         expected = [240, 241, 243, 245, 246, 245, 244, 244]
         np.testing.assert_array_equal(dots[..., 0], [expected, expected])
 
+    def test_vertical_reduction_retains_row_order_and_both_ink_polarities(self):
+        source = np.full((8, 8, 4), 255, np.uint8)
+        source[:4, :, :3] = 0
+        # All taps hit dot centers. The two middle rows interpolate 25% and 75% white.
+        for inverse, first_white in ((False, 3), (True, 5)):
+            with self.subTest(inverse=inverse):
+                self.recipe["graph"] = [dict(id="ink", op="print-dots", inputs=["A"],
+                                             frequency=8, quality=.5, inverse=inverse)]
+                self.build(replace=True)
+                image = self.render_frames(source, source, n=3)[1]
+                expected = np.full_like(source, 255)
+                expected[:first_white, :, :3] = 0
+                np.testing.assert_array_equal(image, expected)
+
+    def test_fractional_frequency_keeps_centered_grid_origin(self):
+        source = np.full((1, 1, 4), (128, 128, 128, 255), np.uint8)
+        self.recipe["graph"] = [dict(id="ink", op="print-dots", inputs=["A"], frequency=1.5)]
+        self.build()
+        pixel = self.render_frames(source, source, n=3)[1, 0, 0]
+        self.assertEqual(tuple(pixel), (0, 0, 0, 255))
+
     def test_halftone_uses_straight_luma_and_keeps_coverage(self):
         for w, h in ((1, 1), (23, 1), (17, 29)):
             gray = np.full((h, w, 4), (64, 64, 64, 128), np.uint8)
