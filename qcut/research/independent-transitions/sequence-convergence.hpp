@@ -54,6 +54,37 @@ class Convergence {
     grainSeed_ = seed;
   }
 
+  void scatterLayer(const Sampler& image, const Sampler& source, Pixels layer,
+                    std::array<float, 4> shift, float extent) {
+#ifdef QCUT_METAL_AE_MOTION
+    if (ae::metalConvergenceScatter(image, noise_, source, layer, input_, shift, extent)) return;
+#endif
+    const auto [dx, dy, x0, y0] = shift;
+    sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
+      auto direction = [&](int ch) { return 1 - 2 * noise_[i + ch] / 255.f; };
+      const float u = .5f + (x / image.width - .5f - direction(0) * dx - x0) / extent;
+      const float v = .5f + (y / image.height - .5f + direction(1) * dy + y0) / extent;
+      if (u < 0 || v < 0 || u > 1 || v > 1) return Color{};
+      return sequence::toBytes(sequence::sample(source, layer, u, v));
+    });
+  }
+
+  void warpLayer(const Sampler& image, const Texture& flow, float warp) {
+#ifdef QCUT_METAL_AE_MOTION
+    if (ae::metalConvergenceFlow(image, input_, flow.size, flow.pixels, field_, warp)) return;
+#endif
+    sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
+      const float u = x / image.width, v = y / image.height;
+      const auto uv = cover(image, u, v);
+      const auto d = sequence::sample(flow.size, flow.pixels, uv.u, uv.v);
+      const float amount = warp * 3;
+      const auto c = sequence::sample(
+          image, input_,
+          {ae::mirror(u + (d[0] / 255 - .5f) * amount), ae::mirror(v - (d[1] / 255 - .5f) * amount)});
+      return sequence::toBytes(c);
+    });
+  }
+
   static float luma(Color c) { return .3f * c[0] + (150.f / 255) * c[1] + (28.5f / 255) * c[2]; }
 
   static Sampler scaled(const Sampler& image, float ratio) {
@@ -271,30 +302,10 @@ class Convergence {
       band.bloom = delayed[k].bloom;
       if (band.alpha <= 0) continue;
       const auto dark = prepareBand(image, src, incoming, t, controls, k);
-      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
-        const float u = x / image.width, v = y / image.height;
-        auto direction = [&](int ch) { return 1 - 2 * noise_[i + ch] / 255.f; };
-        const float dx = direction(0), dy = direction(1);
-        const float a = .5f + (u - .5f - dx * band.x - (k == 3 ? 89.f / 1080 : 0)) / band.scale;
-        const float b = .5f + (v - .5f + dy * band.y - (k == 3 ? 251.f / 1080 : 0)) / band.scale;
-        if (k == 0) {
-          if (a < -.1f || a > 1.1f || b < -.1f || b > 1.1f) return Color{};
-          return sequence::toBytes(sequence::sample(
-              dark, base_, {.5f + (a - .5f) / 1.2f, .5f + (b - .5f) / 1.2f}));
-        }
-        if (a < 0 || b < 0 || a > 1 || b > 1) return Color{};
-        return sequence::toBytes(sequence::sample(image, base_, {a, b}));
-      });
-      sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
-        const float u = x / image.width, v = y / image.height;
-        const auto uv = cover(image, u, v);
-        const auto d = sequence::sample(flow_[k].size, flow_[k].pixels, uv.u, uv.v);
-        const float amount = band.warp * 3;
-        const auto c = sequence::sample(
-            image, input_,
-            {ae::mirror(u + (d[0] / 255 - .5f) * amount), ae::mirror(v - (d[1] / 255 - .5f) * amount)});
-        return sequence::toBytes(c);
-      });
+      const std::array shift{band.x, band.y, k == 3 ? 89.f / 1080 : 0.f,
+                             k == 3 ? -251.f / 1080 : 0.f};
+      scatterLayer(image, dark, base_, shift, band.scale * (k == 0 ? 1.2f : 1));
+      warpLayer(image, flow_[k], band.warp);
       if (std::all_of(field_.begin(), field_.end(), [](std::uint8_t b) { return b == 0; })) continue;
       const bool initialHighlight = initial && k == 2;
       const float exposure = initialHighlight ? ConvergenceBlur::savedExposure
@@ -372,17 +383,7 @@ class Convergence {
     const auto zoom = ConvergenceMotion::ramp(tick, 23, 60, {1. / 6, 1. / 6, 5. / 6, 5. / 6}, 1, 0);
     const float scale = 1 + zoom * (28.f / 115);
     // The backdrop samples the incoming grain before applying the separate animated zoom.
-    if (fill > 0) {
-      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
-        auto coordinate = [&](float center, int channel) {
-          const float delta = (2 * noise_[i + channel] / 255.f - 1) * (8.f / 75);
-          return .5f + (center - .5f + delta) / 1.2f;
-        };
-        const float u = coordinate(x / image.width, 0), v = coordinate(y / image.height, 1);
-        if (u < 0 || v < 0 || u > 1 || v > 1) return Color{};
-        return sequence::toBytes(sequence::sample(image, b, {u, v}));
-      });
-    }
+    if (fill > 0) scatterLayer(image, image, b, {8.f / 75, -8.f / 75, 0, 0}, 1.2f);
     const float leftGrade = t < 40 ? grading(false, t) : 0;
     const float rightGrade = grading(true, t);
     sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t i) {
