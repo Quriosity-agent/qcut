@@ -1,5 +1,6 @@
 #include "ae-twist.hpp"
-#include "ae-metal.hpp"
+#include "ae-fisheye.hpp"
+#include "metal-surfaces.hpp"
 
 namespace qcut::transitions::ae {
 namespace {
@@ -76,7 +77,82 @@ struct TwistGPU : Compute {
   TwistGPU() : Compute(twistSource), draw(raster(@"turnVertex", @"lightTwist")),
                combine(compile(@"combineTwist")), scale(raster(@"frameVertex", @"scaleTwist")) {}
 };
+
+NSString* const inflateSource = @R"(
+struct Surface { float4 position [[position]]; float2 uv; };
+
+vertex Surface inflate(uint id [[vertex_id]], device const float4* mesh [[buffer(0)]],
+                       constant float& strength [[buffer(1)]]) {
+  const float4 point = mesh[id];
+  float2 xy = point.xy;
+  if (strength > 0) {
+    // Preserve the radius calculation before the second square root. A
+    // rounded vertex can move an entire edge across the rasterizer lattice.
+    const float2 distance = 1 / clamp(abs(xy * strength), .0001f, 1.f) - .1f;
+    const float2 radius = sqrt(1 + distance * distance);
+    xy += sign(xy) * (sqrt(radius * radius - xy.yx * xy.yx) - distance);
+  }
+  return {float4(xy, 0, 1), point.zw};
+}
+
+fragment float4 sampleSurface(Surface in [[stage_in]], texture2d<float> src [[texture(0)]]) {
+  return src.sample(linear, in.uv);
+}
+)";
+
+struct InflateGPU : Compute {
+  static constexpr unsigned count = FisheyePlane::rows * FisheyePlane::columns * 6;
+  id<MTLBuffer> mesh;
+  id<MTLRenderPipelineState> pipeline;
+
+  InflateGPU() : Compute(inflateSource), pipeline(raster(@"inflate", @"sampleSurface")) {
+    if (!pipeline || !supportsSharedTextures(device)) return;
+    const auto& grid = warpGeometry();
+    std::vector<MeshVertex> vertices;
+    vertices.reserve(count);
+    const auto add = [&](int i, int j) {
+      const auto& p = grid.vertices[j][i];
+      vertices.push_back({p.x, -p.y, p.texture.u, p.texture.v});
+    };
+    for (int j = 0; j < grid.rows; ++j) {
+      for (int i = 0; i < grid.columns; ++i) {
+        const int diagonal = grid.descending[j][i] ? 1 : 0;
+        add(i, j);
+        add(i + 1, j);
+        add(i + diagonal, j + 1);
+        add(i + 1 - diagonal, j);
+        add(i + 1, j + 1);
+        add(i, j + 1);
+      }
+    }
+    mesh = [device newBufferWithBytes:vertices.data() length:vertices.size() * sizeof(MeshVertex)
+                               options:MTLResourceStorageModeShared];
+  }
+};
 }  // namespace
+
+bool metalInflate(const Sampler& image, Pixels src, Output out, float strength) {
+  @autoreleasepool {
+    static const InflateGPU gpu;
+    if (!gpu.mesh) return false;
+    auto input = rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, src);
+    auto result = rgbaSurface(gpu.device, image, MTLTextureUsageRenderTarget);
+    if (!input || !result) return false;
+    auto cmd = [gpu.queue commandBuffer];
+    auto enc = targetEncoder(cmd, result);
+    if (!enc) return false;
+    [enc setRenderPipelineState:gpu.pipeline];
+    [enc setVertexBuffer:gpu.mesh offset:0 atIndex:0];
+    [enc setVertexBytes:&strength length:sizeof(strength) atIndex:1];
+    [enc setFragmentTexture:input atIndex:0];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:gpu.count];
+    [enc endEncoding];
+    if (!Compute::complete(cmd)) return false;
+    [result getBytes:out.data() bytesPerRow:image.width * 4
+          fromRegion:MTLRegionMake2D(0, 0, image.width, image.height) mipmapLevel:0];
+    return true;
+  }
+}
 
 bool Twist::metal(Pixels a, Pixels b, Output out, const Projection& p, float scale) const {
   @autoreleasepool {
