@@ -21,7 +21,10 @@ int main(int argc, char** argv) {
       {
         jianying_probe::TransitionTextureView view(original);
         staged = view.path();
-        if (staged == original) return std::getenv("JY_TRANSITION_TEXTURE_MODE") ? 2 : 0;
+        if (staged == original) {
+          const auto mode = std::getenv("JY_TRANSITION_TEXTURE_MODE");
+          return mode && *mode ? 2 : 0;
+        }
         auto feature = staged / "AmazingFeature";
         auto table = [NSData dataWithContentsOfFile:
             [NSString stringWithUTF8String:(feature / "image/colorsucai.png").c_str()]];
@@ -90,14 +93,14 @@ class TextureViewTests(unittest.TestCase):
         target.write_bytes(struct.pack(">6s5H", b"PKM 20", 3, w, h, width, height)
                            + block * (w * h // 16))
 
-    def check_view(self, expected=0, enabled=True):
+    def check_view(self, expected=0, mode="thermal-etc2"):
         def snapshot():
             return {p: p.read_bytes() for p in self.package.rglob("*") if p.is_file()}
 
         before = snapshot()
         env = dict(os.environ, TMPDIR=str(self.root))
-        if enabled:
-            env["JY_TRANSITION_TEXTURE_MODE"] = "thermal-etc2"
+        if mode is not None:
+            env["JY_TRANSITION_TEXTURE_MODE"] = mode
         else:
             env.pop("JY_TRANSITION_TEXTURE_MODE", None)
         result = subprocess.run([self.binary, self.package], env=env, timeout=30, capture_output=True)
@@ -106,10 +109,16 @@ class TextureViewTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stderr.decode())
         self.assertEqual(before, snapshot())
         self.assertEqual(list(self.root.glob("qcut-transition-*")), [])
+        return result.stderr.decode()
 
     def test_plain_and_decoded_views(self):
-        self.check_view(enabled=False)
+        self.check_view(mode=None)
+        self.check_view(mode="")
         self.check_view()
+
+    def test_reject_unknown_texture_mode(self):
+        error = self.check_view(expected=8, mode="thermal_etc2")
+        self.assertIn("JY_TRANSITION_TEXTURE_MODE", error)
 
     def test_invalid_block_payload(self):
         self.plate("color", 1999, 1)
