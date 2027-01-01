@@ -170,11 +170,22 @@ class CompositionGraph {
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
 
+  // A run of full-frame images occupies the same projected quad, one at a time.
+  static bool singleOverlay(const MediaGroup& group) {
+    if (group.layers.size() == 1) return group.layers.front().frameOverlay();
+    double previousStop = 0;
+    for (const auto& layer : group.layers) {
+      if (!layer.fullFrameImage() || layer.start < previousStop || layer.stop <= layer.start) return false;
+      previousStop = layer.stop;
+    }
+    return !group.layers.empty();
+  }
+
   // A transformed image and its normal over are one render pass. Referencing the
   // original group elsewhere still requires an independently quantized surface.
   static bool canDrawOver(const Node& plate, const Node& mix) {
     return plate.op == "layers" && plate.group.base == "clear" &&
-           plate.group.layers.size() == 1 && plate.group.layers.front().frameOverlay() &&
+           singleOverlay(plate.group) &&
            plate.start <= mix.start && plate.stop >= mix.stop &&
            plate.origin == mix.origin && plate.rate == mix.rate &&
            mix.blend == BlendMode::Normal && mix.mode == "none" &&
@@ -452,6 +463,9 @@ class CompositionGraph {
         if (b.index >= 2 && b.index - 2 < std::size_t(i) && canDrawOver(nodes_[b.index - 2], node)) {
           node.group = nodes_[b.index - 2].group;
           node.group.base = "A";
+          if (node.group.layers.size() > 1) {
+            for (auto& layer : node.group.layers) layer.projectedSequence = true;
+          }
           node.op = "layers";
           direct = true;
           if (!fused) fused = graph;
