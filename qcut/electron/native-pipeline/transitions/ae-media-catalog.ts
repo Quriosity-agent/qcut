@@ -77,15 +77,18 @@ function mediaDirectory() {
 			"TransitionMedia",
 			"v1"
 		);
+	function localPath({ id }: { id: string }) {
+		return path.join(root, `${id}.qcae`);
+	}
 	function mediaPath({ id }: { id: string }) {
 		const name = `${id}.qcae`;
 		if (graphs && id.startsWith("ae-")) {
 			const file = path.join(graphs, name);
 			if (fs.lstatSync(file, { throwIfNoEntry: false })) return file;
 		}
-		return path.join(root, name);
+		return localPath({ id });
 	}
-	return { fs, mediaPath };
+	return { fs, mediaPath, localPath };
 }
 
 export function installedMediaIds() {
@@ -303,7 +306,7 @@ mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v2");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v2");
 mediaPreviewVersions.set("ae-pop-card", "card-clock-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v4");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v5");
 mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v3");
 mediaPreviewVersions.set("ae-swipe-open", "window-extent-v2");
 mediaPreviewVersions.set("seq-lightning", "lightning-gate-v1");
@@ -318,6 +321,10 @@ mediaPreviewVersions.set("ae-ripple-prism", "prism-coverage-v1");
 mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v1");
 mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v1");
 
+function fileRevision({ stats }: { stats: import("node:fs").BigIntStats }) {
+	return [stats.dev, stats.ino, stats.size, stats.mtimeNs].map(String);
+}
+
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
 	const version = hostPreviewVersions.get(id);
@@ -329,12 +336,31 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	const file = mediaPath({ id });
 	// Import replaces the archive atomically. An unchanged source ID can still have new pixels.
 	const stats = fs.lstatSync(file, { bigint: true });
-	return [
+	const key = [
 		id,
 		mediaPreviewVersions.get(id) ?? "rgba8-q4-texel",
-		String(stats.dev),
-		String(stats.ino),
-		String(stats.size),
-		String(stats.mtimeNs),
+		...fileRevision({ stats }),
 	];
+	if (id !== "ae-fusion-iris") return key;
+	const candidate = directory.localPath({ id });
+	if (candidate === file) return key;
+
+	// The host validates the optional shadow textures. Track both inputs without
+	// inflating the archive on the editor thread.
+	try {
+		const local = fs.lstatSync(candidate, {
+			bigint: true,
+			throwIfNoEntry: false,
+		});
+		if (
+			local?.isFile() &&
+			local.size > stats.size &&
+			local.size <= 512n * 1024n
+		) {
+			key.push("aperture", ...fileRevision({ stats: local }));
+		}
+	} catch {
+		// An unreadable user directory must not disable the bundled graph.
+	}
+	return key;
 }
