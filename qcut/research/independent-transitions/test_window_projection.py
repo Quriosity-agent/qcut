@@ -124,6 +124,18 @@ void screens() {
   assert(out[4 * (32 * w + 44)] == 255);
   draw();
   assert(out == saved);
+  // Negative UVs inside the expanded quad should still mirror. A miss keeps the backing layer.
+  auto narrow = card;
+  narrow.view[0] = .05f;
+  narrow.view[2] = 0;
+  narrow.mirror = 1;
+  for (unsigned padding : {0u, 1u}) {
+    narrow.localPadding = padding;
+    std::array panels{back, narrow};
+    assert(renderer.renderScreens(image, red, blue, out, panels));
+    assert(at(0, 32) == 0 && at(64, 32) == 0 && out[4 * 32 * w] == 255);
+    assert(at(27, 32) == 255 && at(32, 32) == 255 && at(37, 32) == 255);
+  }
   card.full = 1;
   card.reveal = .75f;
   draw();
