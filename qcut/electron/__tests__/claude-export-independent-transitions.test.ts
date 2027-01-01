@@ -167,6 +167,35 @@ afterEach(() => {
 });
 
 describe("Native editor export transition routing", () => {
+	it("validates recorded flash draws against the export window and clock", () => {
+		const preset = INDEPENDENT_TRANSITIONS.find(
+			({ id }) => id === "camera-flash-fall"
+		);
+		if (!preset) throw new Error("Missing flash preset");
+		const cameraLayout = {
+			tweenClock: "2:2,3:350",
+			layoutDraws: Array.from({ length: 47 }, () => 0.25),
+		};
+		const input = project({
+			cuts: [
+				{
+					...local,
+					presetId: preset.nativeId,
+					packageHash: preset.packageHash,
+					cameraLayout,
+				},
+			],
+		});
+		expect(
+			collectVideoTransitions({ ...input, exportFps: 60 })[0].cameraLayout
+		).toEqual(cameraLayout);
+		expect(() => collectVideoTransitions(input)).toThrow(/draws/);
+		cameraLayout.layoutDraws.pop();
+		expect(() => collectVideoTransitions({ ...input, exportFps: 60 })).toThrow(
+			/expected 47/
+		);
+	});
+
 	it.each([
 		{ timelineFps: 60, exportFps: 30, portable: true },
 		{ timelineFps: 30, exportFps: 60, portable: false },
