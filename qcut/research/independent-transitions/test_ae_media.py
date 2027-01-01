@@ -356,6 +356,25 @@ class HostTests(MediaFixture):
         ], check=True, env=self.env, timeout=20)
         self.assertEqual(out.read_bytes()[16:24], bytes(A) + bytes((0, 20, 199, 255)))
 
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_shared_texture_tick_keeps_the_authored_source_over_the_base(self):
+        self.recipe.update(seconds=2, base="clear", layers=[
+            dict(source="A", stop=.875), dict(source="B", start=.875),
+            dict(source="image", asset="test", fps=24),
+        ])
+        for name, version, expected in (
+            ("ae-bamboo-leaves", "a6c9af7926ba3f97fade35cf442475c4", A),
+            ("ae-flame-burst", "6c223a9f7f1216650392eddb33ea47c1", B),
+            ("ae-bamboo-leaves", "b" * 32, B),
+        ):
+            with self.subTest(name=name, version=version):
+                seq = self.root / "123" / version / "AmazingFeature" / "resource" / "seq" / "test"
+                seq.mkdir(parents=True)
+                Image.new("RGBA", (2, 2)).save(seq / "0.png")
+                self.recipe.update(id=name, packageHash=version)
+                self.build(replace=True)
+                self.assertEqual(self.render(name, n=48)[20:23], [A, expected, B])
+
     def test_no_implicit_media_or_path_traversal(self):
         for preset in ("ae-unit", "ae-../unit", "ae-", "ae-Uppercase", "seq-../test", "seq-"):
             self.probe_failure(preset)
