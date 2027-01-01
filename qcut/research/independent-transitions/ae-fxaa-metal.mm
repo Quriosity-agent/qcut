@@ -126,4 +126,105 @@ bool metalFxaa(const Sampler& image, Pixels input, Output out, unsigned width, u
     return drawSurface(gpu, gpu.pipeline, image, input, out, pixel);
   }
 }
+
+namespace {
+NSString* const lensKernels = @R"(
+struct Quad {
+  float4 position [[position]];
+  float2 uv;
+};
+
+vertex Quad lensVertex(uint id [[vertex_id]]) {
+  uint i = id ^ 1;
+  float2 uv(i & 1, i >> 1);
+  return {float4(2 * uv - 1, 0, 1), uv};
+}
+
+vertex Quad edgeVertex(uint id [[vertex_id]]) {
+  uint i = id ^ 1;
+  float2 uv(i & 1, i >> 1);
+  return {float4(2 * uv.x - 1, 1 - 2 * uv.y, 0, 1), uv};
+}
+
+float4 tap(texture2d<float> image, float2 uv) {
+  // Transform the completed tap. Reassociating the flip with a fractional
+  // FXAA offset can change which side of the luminance bound it lands on.
+  return image.sample(linear, fma(uv, float2(1, -1), float2(0, 1)));
+}
+
+fragment float4 distort(Quad input [[stage_in]], texture2d<float> image [[texture(0)]],
+                        constant float4& p [[buffer(0)]]) {
+  float2 offset = input.uv - .5f;
+  float2 axis = offset * float2(1, p.y / p.x);
+  float r2 = dot(axis, axis);
+  float scale = 1 / (1 + p.z * sqrt(r2) + p.w * r2);
+  // Resolve half-subtexel ties in the authored bottom-origin coordinates.
+  float2 lattice = p.xy * 256;
+  float2 uv = floor((.5f + offset * scale) * lattice + .5f) / lattice;
+  return tap(image, uv);
+}
+
+float luma(float4 color) { return dot(color.rgb, float3(.299f, .587f, .114f)); }
+
+fragment float4 smoothLens(Quad input [[stage_in]], texture2d<float> image [[texture(0)]],
+                           constant float4& p [[buffer(0)]]) {
+  float2 uv = input.uv, pixel = 1 / p.xy;
+  float a = luma(tap(image, uv - pixel));
+  float b = luma(tap(image, uv + float2(pixel.x, -pixel.y)));
+  float c = luma(tap(image, uv + float2(-pixel.x, pixel.y)));
+  float d = luma(tap(image, uv + pixel));
+  float2 gradient((c + d) - (a + b), (a + c) - (b + d));
+  float limit = min(abs(gradient.x), abs(gradient.y)) + max((a + b + c + d) / 32.f, 1.f / 128);
+  float2 step = clamp(gradient * (1 / limit), -8.f, 8.f) * pixel;
+  float4 inner = (tap(image, uv - step / 6) + tap(image, uv + step / 6)) * .5f;
+  float mid = luma(inner);
+  // The range check includes a sample near the texture origin, even on the opposite edge.
+  float bound = luma(tap(image, uv * pixel));
+  if (mid < min(bound, min(min(a, b), min(c, d))) ||
+      mid > max(bound, max(max(a, b), max(c, d)))) return inner;
+  return .5f * inner + .25f * (tap(image, uv - .5f * step) + tap(image, uv + .5f * step));
+}
+)";
+
+struct LensGPU : Compute {
+  id<MTLRenderPipelineState> distort, smooth;
+  LensGPU() : Compute(lensKernels), distort(raster(@"lensVertex", @"distort")),
+              smooth(raster(@"edgeVertex", @"smoothLens")) {}
+};
+}  // namespace
+
+bool metalPincushion(const Sampler& size, Pixels input, Output out, float radial, float curve) {
+  if (input.size() != size.width * size.height * 4 || out.size() != input.size() ||
+      !std::isfinite(radial) || !std::isfinite(curve)) return false;
+  @autoreleasepool {
+    static const LensGPU gpu;
+    if (!gpu.distort || !gpu.smooth || !supportsSharedTextures(gpu.device)) return false;
+    auto frame = rgbaSurface(gpu.device, size, MTLTextureUsageShaderRead, input);
+    auto warped = rgbaSurface(gpu.device, size, MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget);
+    auto result = rgbaSurface(gpu.device, size, MTLTextureUsageRenderTarget);
+    if (!frame || !warped || !result) return false;
+    const float params[] = {float(size.width), float(size.height), radial, curve};
+    auto command = [gpu.queue commandBuffer];
+    const auto draw = [&](id<MTLRenderPipelineState> pipeline, id<MTLTexture> src, id<MTLTexture> dst) {
+      auto encoder = targetEncoder(command, dst);
+      if (!encoder) return false;
+      [encoder setRenderPipelineState:pipeline];
+      [encoder setFragmentTexture:src atIndex:0];
+      [encoder setFragmentBytes:params length:sizeof(params) atIndex:0];
+      [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+      [encoder endEncoding];
+      return true;
+    };
+    if (!draw(gpu.distort, frame, warped) || !draw(gpu.smooth, warped, result) ||
+        !Compute::complete(command)) return false;
+    const auto stride = 4 * size.width;
+    [result getBytes:out.data() bytesPerRow:stride fromRegion:MTLRegionMake2D(0, 0, size.width, size.height)
+           mipmapLevel:0];
+    for (std::size_t y = 0; y < size.height / 2; ++y) {
+      auto row = out.begin() + y * stride;
+      std::swap_ranges(row, row + stride, out.begin() + (size.height - 1 - y) * stride);
+    }
+    return true;
+  }
+}
 }  // namespace qcut::transitions::ae
