@@ -31,6 +31,18 @@ void clocks() {
   assert(Blur::spacing(Sampler(144, 256), Sampler(48, 87), false) == 1);
 }
 
+void displacementPrecision() {
+  using Motion = ConvergenceMotion;
+  constexpr auto curve = Motion::smooth;
+  const double from = -11.4, to = 1.04;
+  assert(Motion::offset(-1, 0, 10, curve, from, to) == float(from / 1080. * 1.2));
+  assert(Motion::offset(10, 0, 10, curve, from, to) == float(to / 1080. * 1.2));
+  const double value = std::lerp(from, to, curve.sample(.4));
+  assert(Motion::offset(4, 0, 10, curve, from, to) == float(value / 1080. * 1.2));
+  assert(Motion::incoming(60)[3].y == float(450. / 1080. * 1.2));
+  assert(Motion::outgoing(60)[2].x == float(2000. / 1080. * 1.2));
+}
+
 void initialHighlight() {
   constexpr int taps[] = {16, 255, 0, 0, 0, 4, 4, 4};
   constexpr float spacing[] = {1, 1, 1, 1, 1, 16, 32, 64};
@@ -107,6 +119,7 @@ int main() {
   glowTransfer();
   lutFiltering();
   clocks();
+  displacementPrecision();
   initialHighlight();
   compare<false>(Sampler(137, 73), Sampler(61, 32), 27);
   compare<false>(Sampler(47, 83), Sampler(21, 37), 0);
