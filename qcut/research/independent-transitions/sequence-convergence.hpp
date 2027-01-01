@@ -30,13 +30,14 @@ class Convergence {
                  offsets_.size() == image.width * image.height;
     offsets_.resize(image.width * image.height);
 #ifdef QCUT_METAL_AE_MOTION
-    if (!ready) ready = ae::metalConvergenceGrain(image, offsets_, seed);
+    if (!ready) ready = ae::metalConvergenceOffsets(image, offsets_, seed);
 #endif
     sequenceLightPass<4096>(image, noise_, [&](float x, float y, std::size_t i) {
       auto& pair = offsets_[i / 4];
       if (!ready) {
         const float u = x / image.width, v = (image.height - y) / image.height;
         pair = ae::PrintGrain::PlateGrain(image, u, v).displacement(seed);
+        for (float& value : pair) value /= 255;
       }
       // The radial mask modifies the displacement field before warping.
       const auto radial =
@@ -46,7 +47,8 @@ class Convergence {
       auto channel = [&](int k) {
         float a = src[i + k] / 255.f;
         for (int n = 0; n < 4; ++n) a = a < .5f ? 2 * a * d : 1 - 2 * (1 - a) * (1 - d);
-        return std::lerp(std::nearbyint(a * 255), pair[k], grain);
+        const float overlay = rgba8::toByte(a) / 255;
+        return rgba8::toByte(rgba8::mix(overlay, pair[k], grain));
       };
       return Color{channel(0), channel(1), 0, 255};
     });
