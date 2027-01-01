@@ -226,7 +226,7 @@ class GoldDust {
     });
     const float size = value(bright ? brightSize : darkSize, t);
     ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0};
-    turbulence.draw(image, work_, layer_, reduced_);
+    turbulence.draw(image, work_, layer_, reduced_, true);
     glow_.apply(image, layer_, work_, value(bright ? brightGlow : darkGlow, t), .1f, .22f, 360, true);
     const Warmth warm(value(shadows, t));
     const Brightness lift(value(highlights, t));
