@@ -50,6 +50,20 @@ class GoldDustTests(MediaFixture):
         self.assertGreater(bright[24, ..., 0].mean() - dark[24, ..., 0].mean(), 80)
         self.assertLess(bright[24, ..., 2].mean() - dark[24, ..., 2].mean(), -35)
 
+    def test_transparent_plate_has_no_overlay_weight(self):
+        from PIL import Image
+
+        self.plate(0)
+        dark = self.pixels(96, 54)
+        Image.new("RGBA", (400, 400), (0, 0, 0, 0)).save(self.resource / "images" / "bW.png")
+        self.build(replace=True)
+        transparent = self.pixels(96, 54)
+        self.plate(128)
+        neutral = self.pixels(96, 54)
+        red = transparent[24, ..., 0].mean()
+        self.assertGreater(red - dark[24, ..., 0].mean(), 40)
+        self.assertAlmostEqual(red, neutral[24, ..., 0].mean(), delta=2)
+
     def test_transparency_and_tiny_canvases(self):
         self.plate(128)
         clear = (0,) * 4
