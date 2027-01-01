@@ -79,6 +79,21 @@ fragment float projectedRed(Varying pixel [[stage_in]], texture2d<float> plate [
   return plate.sample(linear, float2(uv.x, 1 - uv.y)).r;
 }
 
+fragment float4 projectedOverlay(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                                 texture2d<float, access::read> base [[texture(1)]],
+                                 constant Projection& proj [[buffer(0)]]) {
+  const float4 back = base.read(uint2(pixel.point.xy));
+  const float2 uv = cardUV(proj.frames[0], cameraRay(pixel.uv, proj));
+  if (any(uv < 0) || any(uv > 1)) return back;
+  const float4 front = image.sample(linear, uv);
+  // A straight-color blend followed by one fused overlap term preserves
+  // half-byte ties that a subsequent print or threshold pass can amplify.
+  const float3 fg = front.rgb / max(1e-5f, front.a);
+  const float3 bg = back.rgb / max(1e-5f, back.a);
+  const float3 outside = fma(bg * back.a, float3(1 - front.a), fg * front.a * (1 - back.a));
+  return float4(fma(fg, float3(front.a * back.a), outside), front.a + back.a * (1 - front.a));
+}
+
 fragment float4 shutterFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                              texture2d<float, access::read> base [[texture(1)]],
                              constant Projection& proj [[buffer(0)]]) {
