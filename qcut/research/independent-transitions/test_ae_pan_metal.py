@@ -263,6 +263,9 @@ int main() {
     return 16;
   constexpr float power = 2 / .21f;
   if (metalParticleGrain(size, {}, power)) return 37;
+  std::vector<float> highPower(size.width * size.height, -1.f);
+  if (metalParticleGrain(size, highPower, 24.f) || highPower.front() != -1.f) return 50;
+  if (!metalParticleGrain(size, highPower, 20.f)) return 51;
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
     if (!checkDisplacement(grid)) return 46;
     if (!checkFlow(grid)) return 49;
