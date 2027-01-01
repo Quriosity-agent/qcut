@@ -27,15 +27,18 @@ export function parseFFmpegReleaseVersion({
 /**
  * Spawns a binary with `-version` and extracts the version string.
  */
-function checkBinaryVersion(
-	binaryPath: string,
-	binaryName: string
-): Promise<{ ok: boolean; version: string; error: string }> {
+export function checkBinaryVersion({
+	binaryPath,
+	binaryName,
+}: {
+	binaryPath: string;
+	binaryName: "FFmpeg" | "FFprobe";
+}): Promise<{ ok: boolean; version: string; error: string }> {
 	return new Promise((resolve) => {
 		try {
 			const proc = spawn(binaryPath, ["-version"], {
 				windowsHide: true,
-				stdio: ["ignore", "pipe", "pipe"],
+				stdio: ["ignore", "pipe", "ignore"],
 			});
 
 			const timeoutId = setTimeout(() => {
@@ -101,8 +104,8 @@ export async function verifyFFmpegBinary(): Promise<FFmpegHealthResult> {
 	debugLog(`Health: FFprobe path: ${ffprobePath}`);
 
 	const [ffmpegResult, ffprobeResult] = await Promise.all([
-		checkBinaryVersion(ffmpegPath, "FFmpeg"),
-		checkBinaryVersion(ffprobePath, "FFprobe"),
+		checkBinaryVersion({ binaryPath: ffmpegPath, binaryName: "FFmpeg" }),
+		checkBinaryVersion({ binaryPath: ffprobePath, binaryName: "FFprobe" }),
 	]);
 
 	const errors: string[] = [];
