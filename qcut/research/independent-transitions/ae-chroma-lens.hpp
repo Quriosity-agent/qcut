@@ -24,8 +24,10 @@ inline void harmonicShake(const Sampler& image, Pixels source, Output dst, float
   const float dy =
       -amp * (.5 * std::sin(phase) + .32 * std::cos(1.5 * phase) + .18 * std::sin(2.5 * phase));
   parallelPass(image, dst, [&](float x, float y, std::size_t) {
-    return texture(image, source,
-                   {mirror((x + dx) / image.width), mirror((y + dy) / image.height)});
+    auto color = texture(image, source,
+                         {mirror((x + dx) / image.width), mirror((y + dy) / image.height)});
+    for (float& channel : color) channel = rgba8::toByte(rgba8::filtered(channel));
+    return color;
   });
 }
 
@@ -44,21 +46,29 @@ inline Shimmer::Field chromaField(const Sampler& image, Pixels source) {
   });
   Shimmer::Field temp(rw, rh);
   std::vector<float> taps;
+  Shimmer::PackedResiduals residuals;
   for (int pass = 0; pass < 4; ++pass) {
     if (!(pass % 2)) {
       const float spacing = .15f * std::min(rw, rh) / 720 * (pass >= 2 ? 4 : 1);
       // The zero-offset pair gives the center twice the weight of each neighboring tap.
-      taps = Shimmer::weights(spacing, 0, 95, 28.8f, 2);
+      taps = Shimmer::weights(spacing, 0, 95, 28.8f, 2, &residuals);
     }
     const int span = int(taps.size() / 2);
     parallelRows<8192>(plane, [&](int begin, int end) {
       for (int j = begin; j < end; ++j)
         for (int i = 0; i < rw; ++i) {
           float v = 0;
+          const auto at = [&](int k) {
+            const int o = pass % 2 ? (std::clamp(j + k, 0, rh - 1) * rw + i)
+                                   : (j * rw + std::clamp(i + k, 0, rw - 1));
+            return lens.values[o];
+          };
+          float left = at(-span);
           for (int k = -span; k <= span; ++k) {
-            int o = pass % 2 ? (std::clamp(j + k, 0, rh - 1) * rw + i)
-                             : (j * rw + std::clamp(i + k, 0, rw - 1));
-            v += lens.values[o] * taps[k + span];
+            const float right = at(k + 1);
+            v += left * taps[k + span];
+            v += residuals[k + span][(int(right) - int(left)) & 15];
+            left = right;
           }
           temp.values[j * rw + i] = v;
         }
@@ -83,6 +93,7 @@ inline void chromaLens(const Sampler& image, Pixels source, Output dst, float am
     for (int i = 0; i < 8; ++i) {
       auto sample = texture(image, source,
                             {mirror(u + dx * (.5f + i / 16.f)), mirror(v + dy * (.5f + i / 16.f))});
+      sample = rgba8::texel(sample);
       c[0] += sample[0] * std::clamp(2 - i * .5f, 0.f, 1.f);
       c[1] += sample[1] * std::clamp(2 - std::abs(4 - i) * .5f, 0.f, 1.f);
       c[2] += sample[2] * std::clamp(i * .5f - 2, 0.f, 1.f);
