@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { TransitionCameraLayout } from "@qcut/editor-core";
 import {
 	bindCameraLayout,
@@ -6,7 +6,11 @@ import {
 	cameraLayoutForCut,
 	readCameraLayout,
 } from "../native-pipeline/transitions/camera-layout";
-import { INDEPENDENT_TRANSITIONS } from "../native-pipeline/transitions/independent-presets";
+import { METAL_CATALOG } from "../native-pipeline/transitions/independent-catalog";
+import {
+	INDEPENDENT_TRANSITIONS,
+	syncRendererMediaPresets,
+} from "../native-pipeline/transitions/independent-presets";
 import { jianyingTimelinePreviewCacheTestUtils } from "../jianying-transition/timeline-preview-cache";
 
 vi.mock("electron", () => ({
@@ -27,6 +31,18 @@ function draws({ count }: { count: number }) {
 }
 
 describe("recorded transition cameras", () => {
+	const initialIds = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+	beforeAll(() => {
+		// Simulate a successful renderer capability check even on non-Metal CI.
+		const projected = METAL_CATALOG.filter(
+			({ id }) => id === "ring-pulse" || id === "stagger-pan"
+		);
+		syncRendererMediaPresets({
+			nativeIds: [...initialIds, ...projected.map(({ nativeId }) => nativeId)],
+		});
+	});
+	afterAll(() => syncRendererMediaPresets({ nativeIds: initialIds }));
+
 	it.each([
 		{
 			id: "camera-screen-spin",
@@ -118,6 +134,88 @@ describe("recorded transition cameras", () => {
 		expect(() => readCameraLayout({ ...identity, cameraLayout })).toThrow();
 	});
 
+	it.each([
+		["camera-screen-spin", 96],
+		["camera-tile-rise", 102],
+	] as const)("requires the complete %s tape in the CLI and editor", (id, count) => {
+		const { preset, identity } = recordedPreset({ id });
+		for (const n of [count - 1, count + 1]) {
+			const cameraLayout = { layoutDraws: draws({ count: n }) };
+			expect(() => readCameraLayout({ ...identity, cameraLayout })).toThrow(
+				/draws/
+			);
+			expect(() => bindCameraLayout({ preset, ...cameraLayout })).toThrow(
+				/draws/
+			);
+		}
+	});
+
+	// Counts from the host's shuffleCollage plus 36 depth draws.
+	it.each([
+		[0.25, 716],
+		[0.5, 168],
+		[0.75, 726],
+	])("accounts for comparison order at %f", (value, count) => {
+		const { preset, identity } = recordedPreset({ id: "camera-space-collage" });
+		const layoutDraws = Array.from({ length: count }, () => value);
+		expect(
+			readCameraLayout({ ...identity, cameraLayout: { layoutDraws } })
+		).toEqual({ layoutDraws });
+		expect(bindCameraLayout({ preset, layoutDraws }).id).toMatch(
+			/^camera-space-collage@d/
+		);
+		for (const tape of [
+			layoutDraws.slice(0, 36),
+			layoutDraws.slice(1),
+			[...layoutDraws, value],
+		]) {
+			expect(() =>
+				readCameraLayout({ ...identity, cameraLayout: { layoutDraws: tape } })
+			).toThrow(/draw/);
+		}
+	});
+
+	it("checks flash draws for each cut only after the actual window is known", () => {
+		const { preset, identity } = recordedPreset({ id: "camera-flash-fall" });
+		const settings = readCameraLayout({
+			...identity,
+			cameraLayout: { layoutDraws: draws({ count: 94 }) },
+		});
+		expect(bindTimelineCamera({ preset, settings })).toBeDefined();
+		for (const frames of [48, 49, 60, 48]) {
+			const bind = () => bindTimelineCamera({ preset, settings, frames });
+			if (frames === 60) expect(bind).toThrow(/expected 118/);
+			else expect(bind()).toBeDefined();
+		}
+		expect(bindTimelineCamera({ preset, settings: {}, frames: 60 })).toBe(
+			preset
+		);
+		expect(
+			bindTimelineCamera({ preset, settings: { layoutSeed: 0 }, frames: 60 })
+				?.id
+		).toBe("camera-flash-fall@0");
+	});
+
+	it.each([
+		[48, "0:3", 80],
+		[49, "1:1,3:75", 83],
+		[48, "1:2", 85],
+		[30, "2:2,3:350", 47],
+		[1200, "4:60000", 2398],
+	] as const)("respects the %i-frame callback clock %s", (frames, tweenClock, count) => {
+		const { preset } = recordedPreset({ id: "camera-flash-fall" });
+		const bind = ({ length }: { length: number }) =>
+			bindCameraLayout({
+				preset,
+				frames,
+				tweenClock,
+				layoutDraws: draws({ count: length }),
+			});
+		expect(bind({ length: count }).id).toContain("@t" + tweenClock + "@d");
+		expect(() => bind({ length: count - 1 })).toThrow(/draws/);
+		expect(() => bind({ length: count + 1 })).toThrow(/draws/);
+	});
+
 	it("does not reuse a proxy if only the clock or one draw has changed", async () => {
 		const { identity } = recordedPreset({ id: "camera-screen-spin" });
 		const input = {
@@ -134,16 +232,20 @@ describe("recorded transition cameras", () => {
 			size: 30,
 			modifiedAt: 33,
 		};
-		const key = (settings: TransitionCameraLayout) =>
+		const key = (
+			settings: TransitionCameraLayout,
+			profile = identity,
+			fps = 24
+		) =>
 			jianyingTimelinePreviewCacheTestUtils.buildCacheKey({
 				request: {
-					...identity,
+					...profile,
 					inputA: input,
 					inputB: input,
 					width: 256,
 					height: 144,
 					duration: 2,
-					fps: 24,
+					fps,
 					...settings,
 				},
 				inputAIdentity: file,
@@ -159,5 +261,9 @@ describe("recorded transition cameras", () => {
 		]);
 		expect(a).toBe(b);
 		expect(new Set([a, c, d]).size).toBe(3);
+		const flash = recordedPreset({ id: "camera-flash-fall" }).identity;
+		const tape = { layoutDraws: draws({ count: 94 }) };
+		await expect(key(tape, flash)).resolves.toBeTypeOf("string");
+		await expect(key(tape, flash, 30)).rejects.toThrow(/expected 118/);
 	});
 });
