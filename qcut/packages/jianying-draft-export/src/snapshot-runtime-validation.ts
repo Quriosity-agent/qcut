@@ -36,6 +36,7 @@ import {
 	createAllowedKeySet,
 	validateRecordOfArrays,
 } from "./snapshot-runtime-helpers.js";
+import { validateTransitionCameraLayout } from "./snapshot-transition-camera-validation.js";
 
 const TRACK_TYPES = new Set([
 	"media",
@@ -180,6 +181,7 @@ const AUDIO_CROSSFADE_KEYS = createAllowedKeySet<AudioCrossfade>({
 });
 const TRANSITION_KEYS = createAllowedKeySet<ClipTransition>({
 	keys: {
+		cameraLayout: true,
 		direction: true,
 		duration: true,
 		easing: true,
@@ -481,6 +483,10 @@ function validateTransitions({
 				});
 			}
 		}
+		validateTransitionCameraLayout({
+			path: `${transitionPath}.cameraLayout`,
+			value: transition.cameraLayout,
+		});
 		if (transition.tuning !== undefined) {
 			const tuningPath = `${transitionPath}.tuning`;
 			const tuning = getRecord({
