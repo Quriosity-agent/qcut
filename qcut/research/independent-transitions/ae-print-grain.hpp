@@ -60,24 +60,51 @@ class PrintGrain {
     return {scale(500), scale(300)};
   }
 
-  static float displacement(const std::array<float, 2>& scale, float u, float v, float seed) {
-    const auto layer = [&](float count) {
-      return .6f * noise<true>(u * scale[0] * count, v * count, 500 / count, seed) +
-             .4f * noise<true>(u * scale[1] * count, v * count, 300 / count, seed);
-    };
-    return (255 * .88f) * std::lerp(layer(512), layer(1024), 1.f / 11);
-  }
+  struct Lattice {
+    float x500, y500, x300, y300;
 
-  static float particle(float u, float v, float power) {
-    const float cells = std::exp2(std::floor(power));
-    const auto grain = [&](float seed) {
-      return std::lerp(octave<true>(u, v, cells, seed),
-                       octave<true>(u, v, 2 * cells, seed), frac(power));
-    };
-    const float red = grain(0);
-    const float gray = (.42f * red + 1.414f * grain(2) + .18f * grain(4)) / 2.014f;
-    return 4 * std::lerp(gray, red, .6f);
-  }
+    float octave(float count, float seed) const {
+      return .6f * noise<true>(x500 * count, y500 * count, 500 / count, seed) +
+             .4f * noise<true>(x300 * count, y300 * count, 300 / count, seed);
+    }
+
+    float grain(float cells, float blend, float seed) const {
+      return std::lerp(octave(cells, seed), octave(2 * cells, seed), blend);
+    }
+
+    // Secondary channels map to texels before normalizing. Moving the
+    // reciprocal into the scale changes a lattice cell at some boundaries.
+    static Lattice secondary(float u, float v, float aspect) {
+      return {u * (aspect * 500) * (1.f / 500), v * 500 * (1.f / 500),
+              u * (aspect * 300) * (1.f / 300), v * 300 * (1.f / 300)};
+    }
+  };
+
+  struct PlateGrain {
+    Lattice primary, secondary;
+
+    PlateGrain(const Sampler& image, float u, float v)
+        : PlateGrain(displacementScale(image), float(image.width) / image.height, u, v) {}
+
+    std::array<float, 2> displacement(float seed) const {
+      return {255 * .88f * primary.grain(512, 1.f / 11, seed),
+              255 * .88f * secondary.grain(512, 1.f / 11, seed + 2)};
+    }
+
+    float particle(float power) const {
+      const float cells = std::exp2(std::floor(power)), blend = frac(power);
+      const float red = primary.grain(cells, blend, 0);
+      const float green = secondary.grain(cells, blend, 2);
+      const float blue = secondary.grain(cells, blend, 4);
+      const float gray = (.42f * red + 1.414f * green + .18f * blue) / 2.014f;
+      return 4 * std::lerp(gray, red, .6f);
+    }
+
+   private:
+    PlateGrain(std::array<float, 2> scale, float aspect, float u, float v)
+        : primary{u * scale[0], v, u * scale[1], v},
+          secondary(Lattice::secondary(u, v, aspect)) {}
+  };
 
   static void draw(const Sampler& im, Pixels src, Output dst, float strength) {
     constexpr float scale = .22f, saturation = .66f;
