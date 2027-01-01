@@ -29,7 +29,12 @@ describe("FFmpeg binary manifest", () => {
 		]);
 
 		for (const target of Object.values(manifest.targets)) {
-			expect(target.versionMarker).toMatch(/^n?9\.1(?:-|$)/);
+			// Bare 9.1 occurs inside both older 8.1.2 macOS binaries.
+			expect(target.versionMarker).toMatch(
+				target.platform === "darwin"
+					? /^9\.1-https:\/\/www\.martin-riedl\.de$/
+					: /^n9\.1-\d+-g[a-f0-9]+$/
+			);
 			expect(target.hardwareAccelerators.length).toBeGreaterThan(0);
 			const providedTools = target.artifacts.flatMap((artifact) =>
 				Object.keys(artifact.files)
