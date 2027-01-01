@@ -518,13 +518,6 @@ bool metalConvergenceOffsets(const Sampler& image, std::span<std::array<float, 2
   return motionPass(image, {}, noise, params, &MotionGPU::convergenceGrain);
 }
 
-bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
-  if (!metalConvergenceOffsets(image, noise, seed)) return false;
-  for (auto& pair : noise)
-    for (float& value : pair) value *= 255;
-  return true;
-}
-
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
   return motionPass(image, src, dst, params, &MotionGPU::grain);
 }
