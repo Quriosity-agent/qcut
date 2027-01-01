@@ -356,7 +356,7 @@ def write_sequence(stream, recipe, package):
         write_thermal(stream, package, write_texture)
         return
     if mode == "peel":
-        from import_ae_peel import POSES, peel_frames
+        from import_ae_peel import POSES, normal_texture, peel_frames
         if (count, offset, split, cut) != (POSES, 0, 0, .5):
             raise ValueError("Invalid peel timing")
         shadow = package / "AmazingFeature/image/shadowMask.png"
@@ -365,8 +365,14 @@ def write_sequence(stream, recipe, package):
         if not shadow.is_file():
             raise ValueError("Missing peel shadow")
         line(stream, mode, count, offset, split, cut)
-        write_texture(stream, peel_frames(package))
+        normal = normal_texture(package)
+        write_texture(stream, peel_frames(package, material=normal is not None))
         write_texture(stream, sequence_frames(shadow))
+        if normal is not None:
+            pixels = next(sequence_frames(normal))
+            if pixels.shape != (1024, 1024, 4):
+                raise ValueError("Invalid peel normal texture dimensions")
+            write_texture(stream, [pixels])
         return
     from import_broadcast import write_broadcast
     if write_broadcast(stream, package, (mode, count, offset, split, cut), line=line,
