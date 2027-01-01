@@ -527,7 +527,9 @@ bool Turbulence::metalDisplacement(const Sampler& plane, Output out, const Raste
 }
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
-  return power > 0 && metalParticleGrain(image, noise, ParticleGrain{2 / power});
+  // The shader clamps scale at 0.1. Higher explicit powers need the CPU path.
+  if (!(power > 0 && power <= 20)) return false;
+  return metalParticleGrain(image, noise, ParticleGrain{2 / power});
 }
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, ParticleGrain style) {
