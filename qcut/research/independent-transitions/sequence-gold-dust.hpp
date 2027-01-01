@@ -5,8 +5,10 @@
 #include "ae-blend.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-inputs.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-print-grain.hpp"
+#include "ae-shutter-projection.hpp"
 #include "ae-turbulence.hpp"
 
 namespace qcut::transitions {
@@ -16,7 +18,7 @@ class GoldDust {
   using Texture = ae::MediaArchive::Texture;
   ae::DeepGlow glow_;
   Buffer work_, layer_, reduced_, filtered_, map_;
-  std::vector<float> noise_;
+  std::vector<float> noise_, projected_;
   std::size_t noiseWidth_ = 0;
 
   using Curve = ae::Track<1>;
@@ -163,13 +165,33 @@ class GoldDust {
     });
   }
 
-  void prepareNoise(const Sampler& image, std::size_t pixels) {
+#ifdef QCUT_METAL_AE_MOTION
+  void preparePlate(const Sampler& image, const Texture& atlas) {
+    projected_.clear();
+    if (!AEInputs::opaque(atlas.pixels)) return;
+    // The plate is static. Preserve the four fractional bits of the red sample
+    // until overlay, as a one-level difference redirects the displacement.
+    ae::ShutterProjection camera;
+    const float distance = camera.setLens(image, image, 39.6);
+    constexpr float scale = 136.f / 135;
+    camera.frames[0] = {
+        {scale * (float(image.width) / image.height), 0, 0, 0},
+        {0, scale, 0, 0}, {0, 0, -distance, 1}};
+    projected_.resize(image.width * image.height);
+    if (!camera.metalRed(atlas.size, atlas.pixels, image, projected_)) projected_.clear();
+  }
+#endif
+
+  void prepareFields(const Sampler& image, const Texture& atlas, std::size_t pixels) {
     if (noiseWidth_ == image.width && noise_.size() == pixels) return;
     noise_.resize(pixels);
     noiseWidth_ = image.width;
     constexpr float power = 2 / .21f;
 #ifdef QCUT_METAL_AE_MOTION
+    preparePlate(image, atlas);
     if (ae::metalParticleGrain(image, noise_, power)) return;
+#else
+    (void)atlas;
 #endif
     ae::parallelRows<4096>(image, [&](std::size_t begin, std::size_t end) {
       for (auto row = begin; row < end; ++row) {
@@ -184,7 +206,7 @@ class GoldDust {
 
   void displacement(const Sampler& image, const Texture& atlas, Pixels a, double t) {
     const auto pixels = image.width * image.height;
-    prepareNoise(image, pixels);
+    prepareFields(image, atlas, pixels);
     const float gain = std::exp2(value(exposure, t) / 2.2f);
     const float strength = value(opacity, t) / 100;
     map_.resize(pixels * 4);
@@ -194,7 +216,8 @@ class GoldDust {
       const float base = std::clamp(std::nearbyint(c + grain), 0.f, 255.f);
       const float u = .5f + (x / image.width - .5f) * 135 / 136;
       const float v = .5f + (y / image.height - .5f) * 135 / 136;
-      const auto plate = sequence::sample(atlas.size, atlas.pixels, u, v);
+      const auto plate = projected_.empty() ? sequence::sample(atlas.size, atlas.pixels, u, v)
+                                            : Color{255 * projected_[i / 4], 0, 0, 255};
       return ae::composite({base, 0, 0, float(a[i + 3])}, plate, strength, ae::BlendMode::Overlay);
     });
   }
