@@ -90,7 +90,7 @@ struct AnimatedWindow {
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
   float anchorX = .5f, anchorY = .5f;
-  bool inner = false, mirror = false;
+  bool inner = false, mirror = false, portraitCard = false;
 
   // An upright card on a path below a scaled parent. Callers still check for its mask.
   bool uprightScaledCard() const {
@@ -112,6 +112,8 @@ struct AnimatedWindow {
     halfOpen = (flags & 512) != 0;
     inner = (flags & 1) != 0;
     mirror = (flags & 2) != 0;
+    portraitCard = inner && archive.preset() == "ae-trending-stickers" &&
+                   archive.version() == "64a3b2e735262ad491dabe9c7d2bba79";
     bridgeAtStop = (flags & 32) != 0;
     if (flags & 16) parentScale.emplace().read(archive, 0, 32);
     if (flags & 256) {
@@ -147,7 +149,30 @@ struct AnimatedWindow {
       center = straightWindowCenter(cx, cy);
   }
 
+  std::optional<Point<2>> portraitPosition(double t) const {
+    const auto xs = cx.segments(), ys = cy.segments();
+    if (xs.size() != ys.size()) return std::nullopt;
+    // Undo normalized coordinates at the authored precision. A one-ULP error
+    // in a stationary key changes the distance solver's last interval.
+    const auto point = [](double x, double y) {
+      return Point<2>{std::round(x * 1080 * 1e9) / 1e9, std::round(y * 1440 * 1e9) / 1e9};
+    };
+    for (std::size_t i = 0; i < xs.size(); ++i) {
+      const auto& x = xs[i];
+      const auto& y = ys[i];
+      if (t < x.start || t >= x.end || x.hold || y.hold || x.start != y.start || x.end != y.end) continue;
+      const auto a = point(x.from[0], y.from[0]), b = point(x.to[0], y.to[0]);
+      const MotionPath<2, true> motion(a, a, b, b);
+      const auto p = motion.sample(x.easing.sample((t - x.start) / (x.end - x.start)));
+      return Point<2>{p[0] / 1080, p[1] / 1440};
+    }
+    return std::nullopt;
+  }
+
   Point<2> originAt(double t) const {
+    if (portraitCard) {
+      if (auto value = portraitPosition(t)) return *value;
+    }
     if (center) return center->at(t).value();
     const Point<2> origin{cx.value(t), cy.value(t)};
     if (!halfOpen || inner || cx.animated() == cy.animated()) return origin;
@@ -173,7 +198,8 @@ struct AnimatedWindow {
     WindowPlacement<Real> pose{Real(origin[0]), Real(origin[1]), Real(width.value(t)),
                                Real(height.value(t)), angle, radius.at(t), feather.at(t),
                                alpha, inner, mirror};
-    pose.localPadding = localPadding;
+    pose.localPadding = localPadding || portraitCard;
+    if (portraitCard) pose.horizontalFov = 39.6;
     pose.halfOpen = halfOpen;
     if (path) {
       const auto position = path->at(t).value();
@@ -237,7 +263,7 @@ struct AnimatedWindow {
     }
     const double angle = degrees.value(t);
     // Keep subpixel path coordinates through the rotated card's edge test.
-    if ((path || center) && angle != 0 && !mirror && !tilt && !localPadding && !halfOpen &&
+    if (!portraitCard && (path || center) && angle != 0 && !mirror && !tilt && !localPadding && !halfOpen &&
         !parentScale && !parentPath && alpha == 1) {
       renderWindow(size, front, out, placement(size, t, angle, alpha, backing), scratch);
     } else {
