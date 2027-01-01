@@ -1,4 +1,4 @@
-import { bindCameraLayout } from "../native-pipeline/transitions/camera-layout.js";
+import { bindTimelineCamera } from "../native-pipeline/transitions/camera-layout.js";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -353,9 +353,7 @@ function planCut(spec: JianyingTimelineTransitionSpec) {
 	return {
 		spec,
 		transition,
-		preset: preset
-			? bindCameraLayout({ preset, layoutSeed: spec.layoutSeed })
-			: undefined,
+		preset: bindTimelineCamera({ preset, settings: spec }),
 	};
 }
 
