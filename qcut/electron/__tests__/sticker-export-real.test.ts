@@ -541,6 +541,82 @@ describe.skipIf(!detectedToolchain)(
 			expect(probe.duration).toBeGreaterThan(0);
 		});
 
+		it("trims both streams when a short sticker follows a longer video input", async () => {
+			const source = path.join(TMP_DIR, "source-with-audio.mp4");
+			const outputFile = path.join(TMP_DIR, "trimmed-sticker.mp4");
+			const fixture = await runFFmpeg({
+				ffmpegPath,
+				args: [
+					"-y",
+					"-f",
+					"lavfi",
+					"-i",
+					"testsrc2=s=160x90:r=30:d=2",
+					"-f",
+					"lavfi",
+					"-i",
+					"anullsrc=r=48000:cl=stereo:d=2",
+					"-c:v",
+					"libx264",
+					"-c:a",
+					"aac",
+					source,
+				],
+			});
+			expect(fixture.success, fixture.stderr).toBe(true);
+			const args = buildFFmpegArgs({
+				inputDir: TMP_DIR,
+				outputFile,
+				width: 160,
+				height: 90,
+				fps: 30,
+				quality: "medium",
+				duration: 1,
+				useVideoInput: true,
+				videoInputPath: source,
+				stickerSources: [
+					{
+						id: "short",
+						path: stickerPath1,
+						x: 12,
+						y: 8,
+						width: 20,
+						height: 20,
+						startTime: 0,
+						endTime: 0.5,
+						zIndex: 1,
+					},
+				],
+			});
+			const rendered = await runFFmpeg({ ffmpegPath, args });
+			expect(rendered.success, rendered.stderr).toBe(true);
+			const probe = spawnSync(
+				ffprobePath,
+				[
+					"-v",
+					"error",
+					"-show_entries",
+					"stream=codec_type,duration,nb_frames",
+					"-of",
+					"json",
+					outputFile,
+				],
+				{ encoding: "utf8", timeout: FFMPEG_PROBE_TIMEOUT_MS }
+			);
+			expect(probe.status, probe.stderr).toBe(0);
+			const { streams } = JSON.parse(probe.stdout) as {
+				streams: { codec_type: string; duration: string; nb_frames: string }[];
+			};
+			expect(streams.map((stream) => stream.codec_type)).toEqual([
+				"video",
+				"audio",
+			]);
+			expect(Number(streams[0].nb_frames)).toBe(30);
+			for (const stream of streams) {
+				expect(Math.abs(Number(stream.duration) - 1)).toBeLessThan(1 / 30);
+			}
+		});
+
 		it("should preserve APNG motion in the exported video", async () => {
 			const outputFile = path.join(TMP_DIR, "output-animated-sticker.mp4");
 			const stickerSources: StickerSource[] = [
