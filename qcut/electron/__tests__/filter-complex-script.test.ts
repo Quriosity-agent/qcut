@@ -4,12 +4,97 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRANSITION_PARITY_CASES } from "../../apps/web/src/components/editor/media-panel/views/transitions/transition-parity-ten";
 import { buildFFmpegArgs } from "../ffmpeg-args-builder";
-import { prepareFFmpegFilterComplexScripts } from "../ffmpeg/filter-complex-script";
+import {
+	prepareExportFilterScripts,
+	prepareFFmpegFilterComplexScripts,
+	selectFilterScriptOption,
+} from "../ffmpeg/filter-complex-script";
+import * as health from "../ffmpeg/health";
+import * as paths from "../ffmpeg/paths";
 import type { VideoSource, VideoTransition } from "../ffmpeg/types";
 
 function createTemporaryRoot(): string {
 	return fs.mkdtempSync(path.join(os.tmpdir(), "qcut-filter-test-"));
 }
+
+describe("filter script option selection", () => {
+	const args = ["-filter_complex", "[0:v]hflip[out]"];
+	const forced = { args, commandLengthThreshold: 1 };
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("skips probes for inline commands, missing filters and the packaged binary", async () => {
+		const ffmpegPath = "/bin/no-probe";
+		const check = vi.spyOn(health, "checkBinaryVersion");
+		expect(selectFilterScriptOption({ ffmpegPath, args })).toBeUndefined();
+		expect(
+			selectFilterScriptOption({
+				ffmpegPath,
+				args: ["-i", "a".repeat(32_000)],
+			})
+		).toBeUndefined();
+		vi.spyOn(paths, "isPackagedFFmpegPath").mockReturnValue(true);
+		const prepared = await prepareExportFilterScripts({
+			...forced,
+			ffmpegPath,
+		});
+		try {
+			expect(prepared.args[0]).toBe("-/filter_complex");
+			expect(check).not.toHaveBeenCalled();
+		} finally {
+			await prepared.cleanup();
+		}
+	});
+
+	it.each([
+		{ version: "6.0", option: "-filter_complex_script" },
+		{ version: "7.0", option: "-/filter_complex" },
+		{ version: "8.1.2", option: "-/filter_complex" },
+		{ version: "9.1", option: "-/filter_complex" },
+		{ version: "unknown", option: "-/filter_complex" },
+	])("uses the selected FFmpeg $version with a single shared probe", async ({
+		version,
+		option,
+	}) => {
+		const ffmpegPath = `/bin/ffmpeg-${version}`;
+		const check = vi
+			.spyOn(health, "checkBinaryVersion")
+			.mockResolvedValue({ ok: true, version, error: "" });
+		const pending = selectFilterScriptOption({ ...forced, ffmpegPath });
+		expect(selectFilterScriptOption({ ...forced, ffmpegPath })).toBe(pending);
+		expect(await pending).toBe(option);
+		const prepared = await prepareExportFilterScripts({
+			...forced,
+			ffmpegPath,
+		});
+		try {
+			expect(prepared.args).toEqual([option, prepared.scriptPaths[0]]);
+			expect(check).toHaveBeenCalledOnce();
+			expect(check).toHaveBeenCalledWith({
+				binaryName: "FFmpeg",
+				binaryPath: ffmpegPath,
+			});
+		} finally {
+			await prepared.cleanup();
+		}
+	});
+
+	it("retries after an unsuccessful version probe", async () => {
+		const command = { ...forced, ffmpegPath: "/bin/retry" };
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const check = vi
+			.spyOn(health, "checkBinaryVersion")
+			.mockResolvedValueOnce({ ok: false, version: "", error: "timeout" })
+			.mockResolvedValueOnce({ ok: true, version: "6.0", error: "" });
+		expect(await selectFilterScriptOption(command)).toBe("-/filter_complex");
+		expect(await selectFilterScriptOption(command)).toBe(
+			"-filter_complex_script"
+		);
+		expect(check).toHaveBeenCalledTimes(2);
+	});
+});
 
 describe("FFmpeg filter complex scripts", () => {
 	it("leaves commands without complex filters unchanged", async () => {
@@ -78,7 +163,7 @@ describe("FFmpeg filter complex scripts", () => {
 
 			expect(prepared.args).not.toContain("-filter_complex");
 			expect(
-				prepared.args.filter((value) => value === "-filter_complex_script")
+				prepared.args.filter((value) => value === "-/filter_complex")
 			).toHaveLength(2);
 			expect(Buffer.byteLength(longGraph)).toBeGreaterThan(32_767);
 			expect(Buffer.byteLength(prepared.args.join("\0"))).toBeLessThan(1_000);
@@ -229,7 +314,7 @@ describe("forced FFmpeg filter complex scripts", () => {
 		expect(prepared.args).toEqual([
 			"-i",
 			"input.mp4",
-			"-filter_complex_script",
+			"-/filter_complex",
 			filterScriptPath,
 			"-map",
 			"[out]",
@@ -254,7 +339,7 @@ describe("forced FFmpeg filter complex scripts", () => {
 		const scriptDirectory = path.dirname(filterScriptPath);
 		const filterGraph = fs.readFileSync(filterScriptPath, "utf8");
 
-		expect(prepared.args).toContain("-filter_complex_script");
+		expect(prepared.args).toContain("-/filter_complex");
 		expect(prepared.args).not.toContain("-filter_complex");
 		expect(filterGraph.match(/xfade=transition=custom/g)).toHaveLength(10);
 		expect(fs.existsSync(scriptDirectory)).toBe(true);
