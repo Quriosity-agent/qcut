@@ -18112,6 +18112,7 @@
 		"resourceId": "7394709307842892303",
 		"packageHash": "4ba1f59ec0e81436180cf8b061e26ab6",
 		"seconds": 0.933333,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "shade",
