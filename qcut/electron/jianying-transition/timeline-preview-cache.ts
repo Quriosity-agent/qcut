@@ -1,4 +1,4 @@
-import { bindCameraLayout } from "../native-pipeline/transitions/camera-layout.js";
+import { bindTimelineCamera } from "../native-pipeline/transitions/camera-layout.js";
 import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -244,16 +244,16 @@ async function buildCacheKey({
 	inputAIdentity: SourceIdentity;
 	inputBIdentity: SourceIdentity;
 }): Promise<string> {
+	const preset = resolveIndependentTimelinePreset(request);
+	const bound = bindTimelineCamera({ preset, settings: request });
 	return createHash("sha256")
 		.update(
 			JSON.stringify({
 				version: TIMELINE_PREVIEW_CACHE_VERSION,
 				presetId: request.presetId,
 				packageHash: request.packageHash,
-				layoutSeed: request.layoutSeed,
-				independentPreset: mediaPreviewKey({
-					id: resolveIndependentTimelinePreset(request)?.id,
-				}),
+				camera: bound?.id,
+				independentPreset: mediaPreviewKey({ id: preset?.id }),
 				duration: request.duration,
 				fps: request.fps,
 				width: request.width,
@@ -279,7 +279,10 @@ async function renderTimelinePreviewArtifact({
 	}
 	// CLI-applied cuts can prefetch before any catalog card creates the cache.
 	await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
-	const preset = resolveIndependentTimelinePreset(request);
+	const preset = bindTimelineCamera({
+		preset: resolveIndependentTimelinePreset(request),
+		settings: request,
+	});
 	const partialPath = `${outputPath}.partial.mp4`;
 	const { width, height, fps } = request;
 	const frames = Math.round(request.duration * fps);
@@ -316,7 +319,7 @@ async function renderTimelinePreviewArtifact({
 				outputPath: partialPath,
 				source: {
 					kind: "pair",
-					preset: bindCameraLayout({ preset, layoutSeed: request.layoutSeed }),
+					preset,
 					frames,
 					exactWindow: true,
 					inputA: (pipe) =>
@@ -451,6 +454,7 @@ export async function getJianyingTimelineTransitionPreview({
 }
 
 export const jianyingTimelinePreviewCacheTestUtils = {
+	buildCacheKey,
 	buildSourceFilter,
 	requireEvenDimension,
 	validateSource,
