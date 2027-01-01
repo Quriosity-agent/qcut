@@ -21,7 +21,7 @@
 		"darwin-arm64": {
 			"platform": "darwin",
 			"arch": "arm64",
-			"versionMarker": "9.1",
+			"versionMarker": "9.1-https://www.martin-riedl.de",
 			"hardwareAccelerators": ["videotoolbox"],
 			"artifacts": [
 				{
@@ -43,7 +43,7 @@
 		"darwin-x64": {
 			"platform": "darwin",
 			"arch": "x64",
-			"versionMarker": "9.1",
+			"versionMarker": "9.1-https://www.martin-riedl.de",
 			"hardwareAccelerators": ["videotoolbox"],
 			"artifacts": [
 				{
