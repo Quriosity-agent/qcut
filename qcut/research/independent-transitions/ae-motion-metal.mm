@@ -10,6 +10,7 @@
 #include "ae-ring-optics.hpp"
 #include "ae-metal-blur.hpp"
 #include "ae-metal-shutter.hpp"
+#include "ae-metal-turbulence.hpp"
 #include "ae-shutter-projection.hpp"
 #include <type_traits>
 
@@ -493,6 +494,13 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
   }
 }
 }  // namespace
+
+bool Turbulence::metalDisplacement(const Sampler& plane, Output out, const RasterGrid& grid) const {
+  @autoreleasepool {
+    static const TurbulenceGPU gpu;
+    return gpu.draw(*this, plane, out, grid);
+  }
+}
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
   return power > 0 && metalParticleGrain(image, noise, ParticleGrain{2 / power});
