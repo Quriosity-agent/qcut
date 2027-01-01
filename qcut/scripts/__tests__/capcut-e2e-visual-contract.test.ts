@@ -1,3 +1,4 @@
+import { EXPECTED_FFMPEG_VERSION } from "../capcut-e2e/runtime.js";
 import { describe, expect, it } from "vitest";
 import { compareTransparentSticker } from "../capcut-e2e/visual-alpha.js";
 import {
@@ -90,14 +91,14 @@ function manifest(): VisualOracleManifest {
 		},
 		toolchain: {
 			ffmpeg: {
-				banner: "ffmpeg version 8.1.2",
+				banner: `ffmpeg version ${EXPECTED_FFMPEG_VERSION}`,
 				path: "/tools/ffmpeg",
-				version: "8.1.2",
+				version: EXPECTED_FFMPEG_VERSION,
 			},
 			ffprobe: {
-				banner: "ffprobe version 8.1.2",
+				banner: `ffprobe version ${EXPECTED_FFMPEG_VERSION}`,
 				path: "/tools/ffprobe",
-				version: "8.1.2",
+				version: EXPECTED_FFMPEG_VERSION,
 			},
 		},
 	};
