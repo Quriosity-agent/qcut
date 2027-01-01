@@ -59,7 +59,7 @@ class Composition {
     std::vector<AxisTap> taps(count);
     for (std::size_t i = 0; i < count; ++i) {
       const float uv = map((i + .5f) / count);
-      const float at = std::nearbyint(uv * extent * 256) / 256 - .5f;
+      const float at = plateCoordinate(uv, extent) - .5f;
       const float texel = std::min(float(extent - 1), std::max(0.f, at));
       taps[i] = {uv, std::size_t(texel), std::size_t(std::ceil(texel))};
     }
@@ -95,6 +95,9 @@ class Composition {
   // bilinear footprint filter to themselves; everything else still uses samplePlate.
   void drawUpright(const Sampler& size, Pixels data, const LayerMapping& mapping, bool clip,
                    Output out, float opacity, BlendMode blend) const {
+    // The v1 archive stores the packed video as RGBA without a layout tag.
+    const bool packedSeam = archive_.preset() == "ae-airplane-ascent" &&
+        archive_.version() == "57db151e13d45720fcac6203ba5c2e13" && image_.width > size.width;
     const auto columns = axisTaps(image_.width, size.width, [&](float u) { return mapping.map(u, .5f).u; });
     const auto rows = axisTaps(image_.height, size.height, [&](float v) { return mapping.map(.5f, v).v; });
     parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
@@ -107,6 +110,12 @@ class Composition {
           const UV uv{columns[x].uv, rows[y].uv};
           if (clip && !uv.inside()) {
             placeTexel(out, offset, clear.data(), opacity, blend);
+            continue;
+          }
+          if (packedSeam && uv.u >= 0 && uv.u <= 1 &&
+              (uv.u * size.width < .5f || uv.u * size.width > size.width - .5f)) {
+            const auto pixel = samplePackedEdge(size, data, uv);
+            storeColor(out, offset, composite(readColor(out, offset), pixel, opacity, blend));
             continue;
           }
           const auto left = columns[x].first * 4, right = columns[x].last * 4;
