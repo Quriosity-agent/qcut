@@ -6,14 +6,20 @@
 
 namespace qcut::transitions::ae {
 
+struct VatPanel {
+  bool second;
+  float left, bottom, z, right, top;
+};
+
+#ifdef QCUT_METAL_FXAA
+bool metalVatPanels(const Sampler& image, Pixels a, Pixels b, Output out,
+                    std::span<const VatPanel> panels, float strength);
+#endif
+
 class VatPanels {
-  struct Panel {
-    bool second;
-    float left, bottom, z, right, top;
-  };
   static constexpr int frameCount = 180;
   static constexpr float tangent = .49967168f;
-  std::vector<Panel> panels_;
+  std::vector<VatPanel> panels_;
   int count_;
   AnimatedValue blend_;
 
