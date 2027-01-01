@@ -1,15 +1,9 @@
 """Check diagonal FXAA traces in screen and fixed portrait coordinates."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import sys
-import tempfile
 import unittest
 
+from cpp_probe import run_metal_probe
 
-ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-fxaa.hpp"
@@ -93,22 +87,9 @@ int main() {
 """
 
 
-@unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
 class FxaaMetalTests(unittest.TestCase):
     def test_screen_and_fixed_grid_edge_directions(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as work:
-            binary = Path(work) / "fxaa"
-            subprocess.run([
-                *compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I", ROOT, "-DQCUT_METAL_FXAA", "-fobjc-arc",
-                "-framework", "Metal", "-framework", "Foundation",
-                ROOT / "ae-fxaa-metal.mm", "-x", "objective-c++", "-", "-o", binary,
-            ], input=PROBE, text=True, check=True, timeout=90)
-            result = subprocess.run([binary], timeout=30)
-            if result.returncode == 77:
-                self.skipTest("Shared Metal textures unavailable")
-            result.check_returncode()
+        run_metal_probe(PROBE, implementation="ae-fxaa-metal.mm", feature="FXAA")
 
 
 if __name__ == "__main__":
