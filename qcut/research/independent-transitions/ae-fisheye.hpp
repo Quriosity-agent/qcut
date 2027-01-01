@@ -2,13 +2,14 @@
 
 #include "ae-layers.hpp"
 #include "ae-triangle.hpp"
+#include "ae-warp-uv.hpp"
 #include <complex>
 
 namespace qcut::transitions::ae {
 
 // Shared by vertex warps. The mesh is split before projection, with inset UVs.
 struct FisheyePlane {
-  static constexpr int columns = 101, rows = 51;
+  static constexpr int columns = WarpUV::columns, rows = WarpUV::rows;
 
   struct Vertex {
     float x, y, weight;
@@ -83,7 +84,8 @@ inline const FisheyePlane& warpGeometry() {
 }
 
 template <class Project, class Sample>
-inline void warpPlane(const Sampler& image, Output out, Project project, Sample sample) {
+inline void warpPlane(const Sampler& image, Output out, Project project, Sample sample,
+                      const WarpUV& texture = {}) {
   const auto& plane = warpGeometry();
   constexpr int columns = FisheyePlane::columns, rows = FisheyePlane::rows;
   std::array<std::array<MeshVertex, columns + 1>, rows + 1> grid;
@@ -91,8 +93,8 @@ inline void warpPlane(const Sampler& image, Output out, Project project, Sample 
     for (int i = 0; i <= columns; ++i) {
       const auto& p = plane.vertices[j][i];
       const auto uv = project(p);
-      grid[j][i] = {uv.u * image.width, uv.v * image.height,
-                    p.texture.u, p.texture.v};
+      const auto texel = texture.at(i, j, p.texture);
+      grid[j][i] = {uv.u * image.width, uv.v * image.height, texel.u, texel.v};
     }
   }
 
@@ -116,14 +118,15 @@ inline void warpPlane(const Sampler& image, Output out, Project project, Sample 
   });
 }
 
-inline void fisheye(const Sampler& image, Pixels src, Output out, float amount) {
+inline void fisheye(const Sampler& image, Pixels src, Output out, float amount,
+                    const WarpUV& texture = {}) {
   const float gain = std::abs(amount) <= .0001f ? 0.f :
       std::clamp(amount, -1.f, 1.f) * (amount > 0 ? .9f : .75f);
   const auto project = [&](const FisheyePlane::Vertex& p) {
     const float scale = .5f * (1 + gain * p.weight);
     return UV{.5f + scale * p.x, .5f + scale * p.y};
   };
-  warpPlane(image, out, project, [&](float u, float v) { return image.sample(src, u, v); });
+  warpPlane(image, out, project, [&](float u, float v) { return image.sample(src, u, v); }, texture);
 }
 
 }  // namespace qcut::transitions::ae
