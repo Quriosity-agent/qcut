@@ -12,6 +12,8 @@ struct Turbulence {
   float complexity = 1;
   bool pinEdges = false;
   float offsetY = 0;
+  enum class Accumulation { Signed, Unit };
+  Accumulation accumulation = Accumulation::Signed;
 
   using Pair = std::array<float, 2>;
 
@@ -143,22 +145,31 @@ struct Turbulence {
       throw std::invalid_argument("Invalid turbulence field");
     const float levels = std::clamp(complexity, 1.f, 10.f);
     std::vector<Octave> octaves;
-    float norm = 0;
+    const bool unit = accumulation == Accumulation::Unit;
+    float norm = 0, weight = 1;
     for (int i = 0; i < levels; ++i) {
-      const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
+      const float gain = std::min(1.f, levels - i) * (unit ? weight : std::pow(.6f, float(i)));
+      weight *= .6f;
       octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY, foldFrequency);
       norm += gain;
     }
+    const float reciprocal = 1 / norm;
     parallelPass(plane, out, [&](float x, float y, std::size_t) {
       Pair sum{};
       for (const auto& octave : octaves) {
         const auto n = octave.sample(int(x), int(plane.height - y));
-        for (int axis = 0; axis < 2; ++axis) sum[axis] += n[axis] * octave.weight;
+        for (int axis = 0; axis < 2; ++axis) {
+          const float value = unit ? .5f + n[axis] * .5f : n[axis];
+          sum[axis] += value * octave.weight;
+        }
       }
       Color pack{};
       for (int axis = 0; axis < 2; ++axis) {
         // Each displacement occupies two UNORM8 channels before upsampling.
-        const float encoded = (.5f + sum[axis] / norm * .5f) * 255;
+        // Unit-range octaves round before weighting. Normalizing only once at
+        // the end can carry a packed low byte into its neighbour.
+        const float value = unit ? sum[axis] * reciprocal : .5f + sum[axis] / norm * .5f;
+        const float encoded = value * 255;
         pack[2 * axis] = std::floor(encoded);
         pack[2 * axis + 1] = fraction(encoded) * 255;
       }
