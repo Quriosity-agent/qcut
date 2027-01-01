@@ -56,6 +56,17 @@ void test_unsigned_octaves() {
   assert(bytes[i + 1] == 190 && bytes[i + 3] == 190);
 }
 
+void test_particle_raster_origin() {
+  const ae::RasterGrid wide(Sampler(480, 270)), tall(Sampler(270, 480));
+  const Axis horizontal(480, 1280, 3.5f, 0, false, 1, 0, &wide);
+  const Axis vertical(270, 720, 3.5f, 0, true, 270.f / 480, 0, &wide);
+  const Axis offset(480, 1280, 3.5f, 0, true, 480.f / 270, .02f, &tall);
+  // These coordinates straddle opposite rounding boundaries before hashing.
+  assert(position(horizontal, 285) == -125.8247604370f);
+  assert(position(vertical, 117) == -71.1047668457f);
+  assert(position(offset, 120) == -127.1550369263f);
+}
+
 void test_particle_frequency_order() {
   for (auto image : {Sampler(256, 144), Sampler(144, 256)}) {
     const Sampler field(image.width / 4, image.height / 4);
@@ -73,6 +84,7 @@ void test_particle_frequency_order() {
 }
 
 int main() {
+  test_particle_raster_origin();
   test_particle_frequency_order();
   test_unsigned_octaves();
   test_texel_tie();
