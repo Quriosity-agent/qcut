@@ -1,5 +1,6 @@
+import type { TransitionCameraLayout } from "@qcut/editor-core";
 import { parseTunnelClock, parseTweenClock } from "./tunnel-clock.js";
-import { encodeLayoutDraws } from "./layout-draws.js";
+import { encodeLayoutDraws, validateLayoutDraws } from "./layout-draws.js";
 import { requireLayoutSeed } from "./camera-seed.js";
 import {
 	INDEPENDENT_TRANSITIONS,
@@ -21,23 +22,113 @@ const clockTracks = new Map([
 	["camera-screen-spin", 3],
 ]);
 
+function schedule({ id, value }: { id: string; value: string }) {
+	const tracks = clockTracks.get(id);
+	if (!tracks)
+		throw new Error("This transition does not support --tween-clock.");
+	return parseTweenClock({ value, tracks });
+}
+
+function checkLayout({
+	id,
+	layoutSeed,
+	layoutDraws,
+}: TransitionCameraLayout & { id: string }) {
+	if (layoutDraws !== undefined && layoutSeed !== undefined)
+		throw new Error(
+			"--layout-draws cannot be combined with --seed or --tunnel-clock."
+		);
+	if (layoutDraws !== undefined && !scatterPresets.has(id))
+		throw new Error("This transition does not support --layout-draws.");
+	if (layoutSeed !== undefined) {
+		if (!scatterPresets.has(id))
+			throw new Error("This transition does not support a camera layout seed.");
+		requireLayoutSeed({ value: layoutSeed });
+	}
+}
+
+// Timeline manifests can supply the same registration times and draws as the CLI.
+export function readCameraLayout({
+	presetId,
+	packageHash,
+	cameraLayout,
+}: {
+	presetId: string;
+	packageHash?: string;
+	cameraLayout: TransitionCameraLayout;
+}): TransitionCameraLayout {
+	const preset = INDEPENDENT_TRANSITIONS.find(
+		(item) => item.nativeId === presetId
+	);
+	if (
+		!preset ||
+		preset.packageHash !== packageHash ||
+		!cameraLayout ||
+		typeof cameraLayout !== "object" ||
+		Array.isArray(cameraLayout) ||
+		Object.keys(cameraLayout).some(
+			(key) => !["layoutSeed", "layoutDraws", "tweenClock"].includes(key)
+		)
+	)
+		throw new Error("Invalid camera layout or transition package.");
+	const { layoutSeed, layoutDraws, tweenClock } = cameraLayout;
+	if (
+		layoutSeed === undefined &&
+		layoutDraws === undefined &&
+		tweenClock === undefined
+	)
+		throw new Error("Expected a camera seed, layout draws or a tween clock.");
+	checkLayout({ id: preset.id, layoutSeed, layoutDraws });
+	const result: TransitionCameraLayout = {};
+	if (layoutSeed !== undefined) result.layoutSeed = layoutSeed;
+	if (layoutDraws !== undefined) {
+		validateLayoutDraws({ draws: layoutDraws });
+		const count = layoutDraws.length;
+		if (
+			(preset.id === "camera-screen-spin" && count !== 96) ||
+			(preset.id === "camera-tile-rise" && count !== 102) ||
+			(preset.id === "camera-space-collage" && count < 36)
+		)
+			throw new Error("Wrong number of camera layout draws.");
+		result.layoutDraws = [...layoutDraws];
+	}
+	if (tweenClock !== undefined)
+		result.tweenClock = schedule({ id: preset.id, value: tweenClock });
+	return result;
+}
+
 // The transition UUID survives proxy regeneration, trimming and changing export FPS.
 export function cameraLayoutForCut({
 	id,
 	presetId,
+	cameraLayout,
 }: {
 	id: string;
 	presetId: string;
-}) {
+	cameraLayout?: TransitionCameraLayout;
+}): TransitionCameraLayout {
 	const preset = INDEPENDENT_TRANSITIONS.find(
 		(entry) => entry.nativeId === presetId
 	);
-	if (!preset || !scatterPresets.has(preset.id) || !id) return {};
+	const { layoutSeed, layoutDraws, tweenClock } = cameraLayout ?? {};
+	const explicit = {
+		...(tweenClock === undefined ? {} : { tweenClock }),
+		...(layoutSeed === undefined ? {} : { layoutSeed }),
+		...(layoutDraws === undefined ? {} : { layoutDraws }),
+	};
+	if (
+		!preset ||
+		!scatterPresets.has(preset.id) ||
+		!id ||
+		layoutDraws !== undefined ||
+		layoutSeed !== undefined
+	)
+		return explicit;
 	let hash = 2166136261;
 	for (let index = 0; index < id.length; index++) {
 		hash = Math.imul(hash ^ id.charCodeAt(index), 16777619);
 	}
-	return { layoutSeed: hash >>> 0 };
+	return { ...explicit, layoutSeed: hash >>> 0 };
 }
 
 export function bindCameraLayout({
@@ -46,30 +137,23 @@ export function bindCameraLayout({
 	tunnelClock,
 	tweenClock,
 	layoutDraws,
-}: {
+}: TransitionCameraLayout & {
 	preset: IndependentPreset;
-	layoutSeed?: number;
 	tunnelClock?: string;
-	tweenClock?: string;
-	layoutDraws?: readonly number[];
 }): IndependentPreset {
 	let id = preset.id;
 	if (tweenClock !== undefined) {
 		if (tunnelClock !== undefined)
 			throw new Error("Use only one of --tween-clock and --tunnel-clock.");
-		const tracks = clockTracks.get(id);
-		if (!tracks)
-			throw new Error("This transition does not support --tween-clock.");
-		const clock = parseTweenClock({ value: tweenClock, tracks });
+		const clock = schedule({ id, value: tweenClock });
 		id = id === "camera-tunnel" ? `${id}@${clock}` : `${id}@t${clock}`;
 	}
+	checkLayout({ id: preset.id, layoutSeed, layoutDraws });
 	if (layoutDraws !== undefined) {
-		if (layoutSeed !== undefined || tunnelClock !== undefined)
+		if (tunnelClock !== undefined)
 			throw new Error(
 				"--layout-draws cannot be combined with --seed or --tunnel-clock."
 			);
-		if (!scatterPresets.has(preset.id))
-			throw new Error("This transition does not support --layout-draws.");
 		const token = encodeLayoutDraws({ draws: layoutDraws });
 		return { ...preset, id: `${id}@d${token}` };
 	}
@@ -81,9 +165,25 @@ export function bindCameraLayout({
 	}
 	if (layoutSeed === undefined)
 		return id === preset.id ? preset : { ...preset, id };
-	if (!scatterPresets.has(preset.id))
-		throw new Error("This transition does not support a camera layout seed.");
-	requireLayoutSeed({ value: layoutSeed });
 	// Keep the public catalog ID unchanged. The host accepts one token per cut.
 	return { ...preset, id: `${id}@${layoutSeed}` };
+}
+
+export function bindTimelineCamera({
+	preset,
+	settings: { layoutSeed, layoutDraws, tweenClock },
+}: {
+	preset: IndependentPreset | undefined;
+	settings: TransitionCameraLayout;
+}) {
+	if (!preset) {
+		if (
+			layoutSeed !== undefined ||
+			layoutDraws !== undefined ||
+			tweenClock !== undefined
+		)
+			throw new Error("This transition cannot replay a camera layout.");
+		return undefined;
+	}
+	return bindCameraLayout({ preset, layoutSeed, layoutDraws, tweenClock });
 }
