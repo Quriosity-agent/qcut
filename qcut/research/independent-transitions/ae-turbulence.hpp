@@ -150,6 +150,10 @@ struct Turbulence {
     }
   };
 
+#ifdef QCUT_METAL_AE_MOTION
+  bool metalDisplacement(const Sampler& plane, Output out, const RasterGrid& grid) const;
+#endif
+
   void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient,
                     bool foldFrequency = false) const {
     if (!std::isfinite(complexity) || !std::isfinite(pitch) || pitch < .01f ||
