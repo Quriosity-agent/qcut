@@ -59,6 +59,9 @@ export function extractVideoTransitions({
 				presetId: transition.presetId,
 				engine: transition.engine,
 				packageHash: transition.packageHash,
+				...(transition.cameraLayout
+					? { cameraLayout: transition.cameraLayout }
+					: {}),
 				type: transition.type,
 				direction: transition.direction,
 				easing: transition.easing,
