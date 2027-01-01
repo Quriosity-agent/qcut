@@ -36,8 +36,8 @@ struct MotionBlur {
       return;
     }
     parallelPass(image, out, [&](float x, float y, std::size_t) {
-      const auto uv = grid.seed(std::size_t(x), std::size_t(y), true);
-      return zoom(image, src, uv.u, 1 - uv.v, zoomAmount, .5f);
+      const auto uv = grid.seed(std::size_t(x), std::size_t(y), false);
+      return zoom(image, src, uv, zoomAmount, .5f);
     });
   }
 };
