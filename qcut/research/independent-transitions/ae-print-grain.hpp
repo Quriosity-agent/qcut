@@ -14,6 +14,9 @@ struct ParticleGrain {
 
 #ifdef QCUT_METAL_AE_MOTION
 bool metalParticleGrain(const Sampler&, std::span<float>, ParticleGrain settings);
+bool metalConvergenceScatter(const Sampler&, Pixels, const Sampler&, Pixels, Output,
+                             std::array<float, 4> shift, float scale);
+bool metalConvergenceFlow(const Sampler&, Pixels, const Sampler&, Pixels, Output, float warp);
 bool metalConvergenceGrain(const Sampler&, std::span<std::array<float, 2>>, float seed);
 bool metalParticleGrain(const Sampler&, std::span<float>, float power);
 bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&);
