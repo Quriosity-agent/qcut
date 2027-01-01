@@ -22,7 +22,7 @@ export function buildScreenRecordingTranscodeArgs({
 		"yuv420p",
 		"-r",
 		"30",
-		"-vsync",
+		"-fps_mode",
 		"cfr",
 		"-movflags",
 		"+faststart",
