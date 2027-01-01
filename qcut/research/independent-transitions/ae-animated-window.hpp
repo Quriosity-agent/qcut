@@ -240,9 +240,15 @@ struct AnimatedWindow {
           const float anchor = .5 * units - position[i];
           const float a = (2 * child / units - 1) * ratio;
           const float b = (1 - 2 * anchor / units) * ratio;
-          return std::fma(a, scale, b * scale);
+          const float childOffset = a * scale;
+          const float parentOffset = b * scale;
+          return childOffset + parentOffset;
         };
         pose.horizontalFov = 39.6;
+        pose.bottomUp = true;
+        // The card at the strip origin uses the initial input surface. The remaining
+        // cards are sampled from bottom-origin render targets.
+        pose.bottomTexture = origin[0] != .5 || origin[1] != .5;
         pose.parentCamera = {axis(0, double(size.width) / size.height), axis(1, -1),
                              scale * (float(width.value(t) * 100) / 100),
                              scale * (float(height.value(t) * 100) / 100)};
