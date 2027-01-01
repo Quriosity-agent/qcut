@@ -1,0 +1,78 @@
+"""Check luminance band separation and the premultiplied glow without CPU fallback."""
+
+import unittest
+
+from cpp_probe import run_metal_probe
+
+
+PROBE = r"""
+#include "ae-metal.hpp"
+#include "sequence-convergence-blur.hpp"
+#include <cassert>
+
+using namespace qcut::transitions;
+using Blur = ConvergenceBlur;
+using Buffer = std::vector<std::uint8_t>;
+
+void masks() {
+  const Sampler image(7, 11), small(2, 3);
+  const std::array cut{85.f, 170.f, 140.f, 210.f};
+  Buffer src(7 * 11 * 4), key(src.size()), mid(2 * 3 * 4), shadow(mid.size());
+  for (int level : {0, 72, 100, 149, 200, 242}) {
+    std::fill(src.begin(), src.end(), level);
+    assert(Blur::metalMasks(image, small, src, cut, key, mid, shadow));
+    for (auto v : key) assert(v == (level < 85 ? 0 : level));
+    for (std::size_t i = 0; i < mid.size(); i += 4) {
+      assert(shadow[i] == (level < 90 ? 255 : 0));
+      assert(mid[i + 1] == (level < 170 ? 255 : 0));
+      assert(mid[i + 2] == (level >= 140 ? 255 : 0));
+      assert(mid[i + 3] == (level >= 210 ? 255 : 0));
+    }
+  }
+  assert(!Blur::metalMasks(image, small, Pixels(src).subspan(4), cut, key, mid, shadow));
+  assert(!Blur::metalMasks(image, small, src, cut, mid, key, shadow));
+  assert(!Blur::metalMasks(image, small, src, cut, key, mid, Output(shadow).subspan(1)));
+}
+
+void glow() {
+  const Sampler image(23, 9), small(6, 2);
+  Buffer field(23 * 9 * 4);
+  const auto empty = field;
+  assert(Blur::metalHalo(image, small, field, false, .25f) && field == empty);
+  assert(!Blur::metalHalo(image, small, field, false, NAN));
+  assert(!Blur::metalHalo(image, small, field, false, 0));
+  assert(!Blur::metalHalo(image, small, Output(field).subspan(1), true, .5f));
+  for (std::size_t i = 0; i < field.size(); i += 4) {
+    if (i / 4 % 23 >= 11) continue;
+    field[i] = 173;
+    field[i + 1] = 120;
+    field[i + 2] = 60;
+    field[i + 3] = 180;
+  }
+  auto saved = field, repeat = field;
+  assert(Blur::metalHalo(image, small, field, false, .25f));
+  assert(Blur::metalHalo(image, small, repeat, false, .25f) && repeat == field);
+  assert(Blur::metalHalo(image, small, saved, true, .25f) && saved != field);
+  assert(field[0] >= field[1] && field[1] >= field[2]);
+  assert(field[3] > 127 && field[3] < 255);
+  assert(field[11 * 4 + 3] > 0);
+  for (std::size_t i = 0; i < field.size(); i += 4)
+    for (int j = 0; j < 3; ++j) assert(field[i + j] <= field[i + 3]);
+}
+
+int main() {
+  if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
+  masks();
+  glow();
+}
+"""
+
+
+class ConvergenceMetalTests(unittest.TestCase):
+    def test_thresholds_and_light_passes(self):
+        run_metal_probe(PROBE, implementation="sequence-convergence-metal.mm",
+                        feature="CONVERGENCE")
+
+
+if __name__ == "__main__":
+    unittest.main()
