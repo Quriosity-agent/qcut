@@ -28,6 +28,17 @@ class PrintTests(MediaFixture):
         self.assertTrue((first[:, :, 3] == 255).all())
         np.testing.assert_array_equal(first, second)
 
+    def test_halftone_rounds_the_reduced_grid_before_screening(self):
+        strip = np.full((2, 8, 4), 255, np.uint8)
+        strip[..., :3] = np.array([0, 128, 0, 40, 189, 0, 133, 0])[:, None]
+        self.recipe["graph"] = [dict(id="ink", op="print-dots", inputs=["A"],
+                                     frequency=2, softness=.45, quality=.375)]
+        self.build()
+        dots = self.render_frames(strip, strip, n=3)[1]
+        # All taps land at dot centers. The 3x1 intermediate is [107, 115, 111].
+        expected = [240, 241, 243, 245, 246, 245, 244, 244]
+        np.testing.assert_array_equal(dots[..., 0], [expected, expected])
+
     def test_halftone_uses_straight_luma_and_keeps_coverage(self):
         for w, h in ((1, 1), (23, 1), (17, 29)):
             gray = np.full((h, w, 4), (64, 64, 64, 128), np.uint8)
