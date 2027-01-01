@@ -49,7 +49,7 @@ class Peel {
   };
 
   struct Lighting {
-    float diffuse = 0, reflectance = 0, ambient = 0;
+    float diffuse = 0, reflectance = 0, ambient = 0, environmentBias = 0;
     static constexpr float rough = .35f, alpha = rough * rough, variance = alpha * alpha;
 
     void add(Vector n, Vector v, Vector l, float weight, bool directional) {
@@ -102,13 +102,18 @@ class Peel {
       const float bias = 1.04f * (.65f * edge + .0425f - .0275f * rough);
       diffuse += env;
       reflectance += env * (1.04f - .572f * rough - bias);
-      ambient += env * (bias + .022f * rough - .04f);
+      environmentBias = env * (bias + .022f * rough - .04f);
     }
 
     Color apply(Color color, float blend) const {
+      const std::array linear{std::pow(color[0] / 255, 2.2f), std::pow(color[1] / 255, 2.2f),
+                              std::pow(color[2] / 255, 2.2f)};
+      // The environment BRDF attenuates its grazing term using green specular reflectance.
+      const auto specular = [](float value) { return .014f + .65f * value; };
+      const float base = ambient + environmentBias * std::min(1.f, 50 * specular(linear[1]));
       for (int k = 0; k < 3; ++k) {
-        const float c = std::pow(color[k] / 255, 2.2f);
-        const float light = ambient + reflectance * (.014f + .65f * c) + diffuse * .336f * c;
+        const float c = linear[k];
+        const float light = base + reflectance * specular(c) + diffuse * .336f * c;
         const float tone = light * (1.8f * light + 1.4f) / (light * (1.8f * light + .5f) + 1.5f);
         color[k] = std::lerp(color[k], 255 * std::pow(std::max(0.f, tone), 1 / 2.2f), blend);
       }
@@ -146,7 +151,7 @@ class Peel {
       // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
       return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
     };
-    ae::rasterTriangle(image, sheet_, va, vb, vc, shade, begin, end);
+    ae::rasterTriangle<ae::MeshRaster::SnappedBottomLeft>(image, sheet_, va, vb, vc, shade, begin, end);
   }
 
  public:
