@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { readCameraLayout } from "../../../../../electron/native-pipeline/transitions/camera-layout";
 import { generateUUID } from "@/lib/utils";
 import { getTimelineElementDuration } from "@/lib/timeline";
@@ -121,12 +122,20 @@ export function createTransitionOps(
 			});
 			if (nextDuration === null) return null;
 
-			if (cameraLayout !== undefined && engine !== "jianying-local")
-				return null;
+			if (cameraLayout !== undefined && engine !== "jianying-local") {
+				throw new Error(
+					"A recorded camera layout requires a jianying-local transition."
+				);
+			}
 			const replay =
 				cameraLayout === undefined
 					? undefined
-					: readCameraLayout({ presetId, packageHash, cameraLayout });
+					: readCameraLayout({
+							presetId,
+							packageHash,
+							cameraLayout,
+							frames: Math.round(nextDuration * deps.getProjectFps()),
+						});
 			const id = existing?.id ?? generateUUID();
 			const transition: ClipTransition = {
 				id,
@@ -227,6 +236,25 @@ export function createTransitionOps(
 				engine === existing.engine &&
 				packageHash === existing.packageHash &&
 				(updates.presetId ?? existing.presetId) === existing.presetId;
+			if (
+				samePackage &&
+				existing.cameraLayout?.layoutDraws &&
+				nextDuration !== existing.duration
+			) {
+				try {
+					readCameraLayout({
+						presetId: existing.presetId,
+						packageHash,
+						cameraLayout: existing.cameraLayout,
+						frames: Math.round(nextDuration * deps.getProjectFps()),
+					});
+				} catch (error) {
+					toast.error(
+						error instanceof Error ? error.message : "Invalid camera recording."
+					);
+					return;
+				}
+			}
 
 			get().pushHistory();
 			deps.updateTracksAndSave(
