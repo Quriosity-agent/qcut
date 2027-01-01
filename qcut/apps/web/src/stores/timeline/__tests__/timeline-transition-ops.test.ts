@@ -4,6 +4,7 @@ import {
 	type MediaElement,
 	type TimelineTrack,
 } from "@/types/timeline";
+import { INDEPENDENT_TRANSITIONS } from "../../../../../../electron/native-pipeline/transitions/independent-presets";
 import { storageService } from "@/lib/storage/storage-service";
 import { useProjectStore } from "@/stores/project-store";
 import { clearAutoSaveTimer } from "../timeline-store-autosave";
@@ -62,6 +63,65 @@ describe("timeline transition operations", () => {
 		clearAutoSaveTimer();
 		vi.restoreAllMocks();
 		useProjectStore.setState({ loadedProjectId: null });
+	});
+
+	function recordedCut() {
+		const preset = INDEPENDENT_TRANSITIONS.find(
+			({ id }) => id === "camera-screen-spin"
+		);
+		if (!preset) throw new Error("Missing scatter preset");
+		return {
+			trackId: "track-1",
+			fromElementId: "a",
+			toElementId: "b",
+			videoMediaIds: VIDEO_MEDIA_IDS,
+			engine: "jianying-local" as const,
+			presetId: preset.nativeId,
+			packageHash: preset.packageHash,
+			type: "glass-refraction" as const,
+			duration: 1,
+			cameraLayout: {
+				layoutDraws: Array.from({ length: 96 }, () => 0.25),
+				tweenClock: "2:4",
+			},
+		};
+	}
+
+	it("detaches scatter draws, preserves them on trims and forgets them on replacement", () => {
+		const spec = recordedCut();
+		const transitionId = useTimelineStore.getState().addTransition(spec);
+		if (!transitionId) throw new Error("Cut not created");
+		const cut = () => useTimelineStore.getState().tracks[0].transitions?.[0];
+		spec.cameraLayout.layoutDraws[0] = 0.75;
+		expect(cut()?.cameraLayout?.layoutDraws?.[0]).toBe(0.25);
+		const key = {
+			trackId: spec.trackId,
+			transitionId,
+			videoMediaIds: VIDEO_MEDIA_IDS,
+		};
+		useTimelineStore
+			.getState()
+			.updateTransition({ ...key, updates: { duration: 0.6 } });
+		expect(cut()?.duration).toBe(0.6);
+		expect(cut()?.cameraLayout?.tweenClock).toBe("2:4");
+		useTimelineStore.getState().updateTransition({
+			...key,
+			updates: { presetId: "dissolve", engine: "qcut", type: "dissolve" },
+		});
+		expect(cut()?.presetId).toBe("dissolve");
+		expect(cut()?.cameraLayout).toBeUndefined();
+		useTimelineStore.getState().undo();
+		expect(cut()?.cameraLayout?.layoutDraws?.[0]).toBe(0.25);
+	});
+
+	it("rejects partial camera draws before saving history", () => {
+		const spec = recordedCut();
+		spec.cameraLayout.layoutDraws.pop();
+		expect(() => useTimelineStore.getState().addTransition(spec)).toThrow(
+			/number of camera layout draws/
+		);
+		expect(useTimelineStore.getState().history).toHaveLength(0);
+		expect(useTimelineStore.getState().tracks[0].transitions).toBeUndefined();
 	});
 
 	it("adds and selects a transition at a valid seam", () => {
