@@ -84,10 +84,14 @@ fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4* p 
 
 fragment float4 scatterWarp(Varying pixel [[stage_in]], texture2d<float> layer [[texture(0)]],
                             texture2d<float> noise [[texture(1)]], constant float4* p [[buffer(0)]]) {
-  const float2 dir = 1.f - 2.f * noise.read(uint2(pixel.point.xy)).rg;
+  uint2 pixelIndex = uint2(pixel.point.xy);
+  pixelIndex.y = noise.get_height() - 1 - pixelIndex.y;
+  const float2 dir = 1.f - 2.f * noise.read(pixelIndex).rg;
   const float2 offset = p[0].xy * dir;
   const float2 pos = .5f + ((pixel.uv - offset - p[0].zw) - .5f) / p[1].x;
   if (any(pos < 0) || any(pos > 1)) return 0;
+  // Footage is top-down. The intermediate band was quantized from the bottom.
+  if (p[1].z > 0) return layer.sample(linear, float2(pos.x, 1.f - pos.y));
   const float height = p[1].y * 256.f;
   const float v = 1 - floor(pos.y * height + .5f) / height;
   return layer.sample(linear, float2(pos.x, v));
@@ -393,8 +397,8 @@ struct MotionGPU : Compute {
                                         1, MetalBlend::Replace, MTLPixelFormatRG32Float)),
                 red(raster(@"grainFrame", @"projectedRed", nil, MTLPixelFormatInvalid,
                            1, MetalBlend::Replace, MTLPixelFormatR32Float)),
-                warp(raster(@"fullFrame", @"flowWarp")),
-                scatter(raster(@"fullFrame", @"scatterWarp")) {}
+                warp(raster(@"grainFrame", @"flowWarp")),
+                scatter(raster(@"grainFrame", @"scatterWarp")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -478,7 +482,13 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     auto finalTexture = second ? input : result;
     const auto stride = image.width * (color ? 4 : sizeof(T));
     [finalTexture getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
-    if constexpr (!color) invertRows(out, image.width, image.height);
+    // Keep displacement in the authored raster orientation through UV interpolation.
+    // Reversing vertices instead changes subtexel ties before mirror addressing.
+    if constexpr (!color) {
+      invertRows(out, image.width, image.height);
+    } else if (pipeline == gpu.warp || pipeline == gpu.scatter) {
+      invertRows(out, image.width * 4, image.height);
+    }
     return true;
   }
 }
@@ -496,11 +506,14 @@ bool metalParticleGrain(const Sampler& image, std::span<float> noise, ParticleGr
 }
 
 bool metalConvergenceScatter(const Sampler& image, Pixels noise, const Sampler& layer, Pixels base,
-                             Output dst, std::array<float, 4> shift, float scale) {
+                             Output dst, std::array<float, 4> shift, float scale,
+                             ScatterInput input) {
   if (noise.size() != image.width * image.height * 4 || dst.size() != noise.size() ||
       base.size() < layer.width * layer.height * 4 || scale <= 0 || !std::isfinite(scale) ||
       !std::all_of(shift.begin(), shift.end(), [](float v) { return std::isfinite(v); })) return false;
-  const std::array params{shift[0], shift[1], shift[2], shift[3], scale, float(layer.height), 0.f, 0.f};
+  const float topDown = input == ScatterInput::Footage ? 1.f : 0.f;
+  const std::array params{shift[0], shift[1], shift[2], shift[3], scale, float(layer.height),
+                          topDown, 0.f};
   return motionPass<std::array<float, 8>>(image, base, dst, params, &MotionGPU::scatter, nullptr, &layer, noise);
 }
 
