@@ -1,3 +1,4 @@
+import { EXPECTED_FFMPEG_VERSION } from "./runtime.js";
 import type { StickerAlphaComparison } from "./visual-alpha.js";
 import {
 	validateCaptureStatus,
@@ -112,8 +113,8 @@ export function validateVisualOracleManifestValue({
 	if (
 		manifest.dissolve.rmseThreshold !== rmseThreshold ||
 		manifest.dissolve.mixSpace !== "encoded-rgb-0-255-linear-weight" ||
-		manifest.toolchain.ffmpeg.version !== "8.1.2" ||
-		manifest.toolchain.ffprobe.version !== "8.1.2"
+		manifest.toolchain.ffmpeg.version !== EXPECTED_FFMPEG_VERSION ||
+		manifest.toolchain.ffprobe.version !== EXPECTED_FFMPEG_VERSION
 	) {
 		throw new Error(
 			"Visual oracle uses an unsupported metric or toolchain contract."
