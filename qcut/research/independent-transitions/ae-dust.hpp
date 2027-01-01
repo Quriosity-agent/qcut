@@ -134,7 +134,11 @@ class Dust {
         const float cy = std::fma((2 * b - 1) * sy, 1 / sy, dy);
         const float depth = std::fma(-axis, .01f * (dx + dy), 1.733f * axis);
         const auto x = [&](float p) { return snap((p * (focal / aspect) * aspect / depth + 1) * (.5f * w)); };
-        const auto y = [&](float p) { return -snap((p * (focal * axis) / depth - 1) * (.5f * h)); };
+        // Keep the viewport scale in the numerator and snap before the output flip.
+        const auto y = [&](float p) {
+          const float half = h * .5f;
+          return h - snap(p * (focal * axis) * half / depth + half);
+        };
         Sprite{{u, v}, x(cx - du), x(cx + du), y(cy + dv), y(cy - dv), opacity}.draw(
             image, source, out, cols, rows);
       }
