@@ -4,6 +4,8 @@
 namespace qcut::transitions::ae {
 #ifdef QCUT_METAL_PARTICLES
 bool metalDustField(Output out);
+bool metalDustSprites(const Sampler& image, Pixels source, Pixels mask, Pixels noise,
+                      Output out, float progress, int columns, int rows);
 #endif
 
 class Dust {
@@ -95,6 +97,9 @@ class Dust {
     if (std::size_t(cols) * rows > 2'000'000)
       throw std::invalid_argument("Dust grid exceeds particle budget");
     static const Noise noise;
+#ifdef QCUT_METAL_PARTICLES
+    if (metalDustSprites(image, source, mask, noise.data, out, progress, cols, rows)) return;
+#endif
     std::fill(out.begin(), out.end(), 0);
     const float threshold = 1.3f * progress;
     // The instance order runs bottom-up within each column and controls overlap.
