@@ -7,6 +7,7 @@
 #include "ae-card-projection.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "ae-window-projection.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -18,6 +19,7 @@ struct WindowPlacement {
   bool inner = false, mirror = false, expanded = false;
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
   bool localPadding = false, halfOpen = false;
+  double horizontalFov = 0;
 
   Real rotation() const { return degrees * (std::numbers::pi_v<Real> / 180); }
 };
@@ -78,6 +80,29 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     });
     src = scratch;
   }
+#ifdef QCUT_METAL_AE_WINDOW
+  if (pose.horizontalFov > 0 && pose.degrees != 0 && !projected && !pose.mirror) {
+    const float aspect = w / h;
+    const double distance = (double(size.width) / size.height) /
+                            std::tan(pose.horizontalFov * std::numbers::pi / 360);
+    ScreenPanel panel;
+    panel.view = {float(c * width / h), float(-s * width / h), 0, 0,
+                  float(s * height / h), float(c * height / h), 0, 0,
+                  0, 0, 1, 0, float((2 * cx - w) / h), float(1 - 2 * cy / h), -float(distance), 1};
+    panel.projection = inversePanelProjection(distance, aspect);
+    panel.overlay = panel.full = 1;
+    panel.localPadding = pose.localPadding;
+    // Project the pre-masked surface before compositing it over the existing wall.
+    PanelRenderer renderer;
+    std::vector<std::uint8_t> card(src.size());
+    if (renderer.renderScreens(size, src, src, card, {&panel, 1})) {
+      parallelPass(size, dst, [&](float, float, std::size_t index) {
+        return normal(readColor(dst, index), readColor(card, index), pose.opacity);
+      });
+      return;
+    }
+  }
+#endif
   // Rounding w * size to float can put an edge on pixel centers just outside the card.
   // Products in double keep every bit, so those centers stay outside these half-open cards.
   const bool exactExtent = pose.halfOpen && !pose.inner && pose.radius > 0 && pose.feather == 0 &&
