@@ -413,6 +413,9 @@ class CompositionGraph {
         node.vertical.read(archive, -16, .999);
       } else if (node.op == "window") {
         node.window.emplace().read(archive);
+        // Image slots 0 and 1 are the two source clips.
+        if (b.index >= 2 && b.index - 2 < std::size_t(i))
+          node.window->softKey = nodes_[b.index - 2].op == "soft-key";
       } else if (node.op == "blend") {
         std::string mode;
         archive.record(mode, node.mode);
