@@ -18,6 +18,13 @@ describe("screen recording transcode settings", () => {
 				"17",
 			])
 		);
+		expect(args).not.toContain("-vsync");
+		expect(args.slice(args.indexOf("-r"), args.indexOf("-r") + 4)).toEqual([
+			"-r",
+			"30",
+			"-fps_mode",
+			"cfr",
+		]);
 		expect(args).not.toContain("-b:v");
 		expect(args.at(-1)).toBe("/tmp/capture.mp4");
 	});
