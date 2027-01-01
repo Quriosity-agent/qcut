@@ -30,16 +30,20 @@ int main() {
     for (std::size_t x = 228; x < size.width; ++x)
       source[4 * (y * size.width + x) + 3] = 255;
   }
-  MotionBlur{.zoomAmount = .25f}.draw(size, source, output);
+  const MotionBlur radial{.zoomAmount = .25f};
+  radial.draw(size, source, output);
   const auto edge = 4 * (72 * size.width + 240);
   assert(std::abs(output[edge + 3] - 117) <= 1);
+  assert(output[edge - 8 * size.width + 3] == 0);
+  radial.draw(size, source, output, MotionBlur::RadialTarget::Canvas);
+  assert(std::abs(output[edge + 3] - 110) <= 1);
   assert(output[edge - 8 * size.width + 3] == 0);
 }
 """
 
 
 class RadialPhaseTests(unittest.TestCase):
-    def test_bottom_origin_and_fused_jitter(self):
+    def test_texture_and_canvas_jitter(self):
         compiler = shlex.split(os.environ.get("CXX") or "c++")
         with tempfile.TemporaryDirectory() as folder:
             binary = Path(folder) / "phase"
