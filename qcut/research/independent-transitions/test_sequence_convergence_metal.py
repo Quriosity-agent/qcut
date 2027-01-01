@@ -35,6 +35,20 @@ void masks() {
   assert(!Blur::metalMasks(image, small, src, cut, key, mid, Output(shadow).subspan(1)));
 }
 
+void verticalMaskSampling() {
+  const Sampler image(7, 1080), small(2, 367);
+  Buffer src(7 * 1080 * 4), key(src.size()), mid(2 * 367 * 4), shadow(mid.size());
+  // The scaled center of row 210 falls within one float ULP of the tie
+  // between 244/256 and 245/256 coverage of a single white scanline.
+  std::fill_n(src.begin() + 619 * 7 * 4, 7 * 4, 255);
+  const std::array cut{243.5f, 170.f, 243.5f, 244.5f};
+  assert(Blur::metalMasks(image, small, src, cut, key, mid, shadow));
+  const auto center = 210 * 2 * 4;
+  assert(mid[center + 2] > 0 && mid[center + 3] == 0);
+  assert(mid[(366 - 210) * 2 * 4 + 2] == 0);
+  assert(key[619 * 7 * 4] > 0);
+}
+
 void glow() {
   const Sampler image(23, 9), small(6, 2);
   Buffer field(23 * 9 * 4);
@@ -104,6 +118,9 @@ void composite() {
 int main() {
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
   masks();
+  if (@available(macOS 10.15, *)) {
+    if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1]) verticalMaskSampling();
+  }
   glow();
   maskedBands();
   composite();
