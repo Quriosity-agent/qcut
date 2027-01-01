@@ -102,7 +102,7 @@ struct Screen {
   float4x4 view, projection;
   float4 crop, transform;
   float opacity, reveal;
-  uint full, second, overlay, localPadding, white;
+  uint full, second, overlay, localPadding, white, mirror;
 };
 
 kernel void cropScreen(texture2d<float> src [[texture(0)]],
@@ -152,7 +152,8 @@ fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buff
                                texture2d<float, access::read> prev [[texture(1)]],
                                constant uint& first [[buffer(1)]]) {
   const float4 back = first ? float4(0, 0, 0, p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
-  const float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
+  float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
+  if (p.mirror) uv = abs(fract((uv - 1) * .5f) * 2 - 1);
   if (!all(uv >= 0 && uv <= 1)) return back;
   const float depth = p.view[3].z + dot(2 * uv - 1, float2(p.view[0].z, p.view[1].z));
   if (depth >= 0) return back;
