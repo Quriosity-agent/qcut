@@ -78,12 +78,20 @@ def media_path(root, asset):
 
 def input_assets(recipe, op, port):
     graph = recipe.get("graph", ())
-    plates = {node["inputs"][port] for node in graph if node["op"] == op and node.get("inputs")}
+    plates = {
+        node["inputs"][port]
+        for node in graph if node["op"] == op and len(node.get("inputs") or ()) > port
+    }
     return {
         layer["asset"]
         for node in graph if node["id"] in plates
         for layer in node.get("layers", ()) if layer.get("asset")
     }
+
+
+def matte_assets(recipe):
+    # A one-level mask error can redirect a sprite across several pixels.
+    return input_assets(recipe, "soft-key", 0) | input_assets(recipe, "dust-disperse", 1)
 
 
 def wave_maps(recipe):
@@ -554,9 +562,9 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                         emit_layer(f, layer, textures)
                 pixel_counts = {}
                 maps = wave_maps(recipe)
-                keys = input_assets(recipe, "soft-key", 0)
+                mattes = matte_assets(recipe)
                 for asset, packed in textures:
-                    if asset in keys:
+                    if asset in mattes:
                         frames = media_frames(root, asset, packed, soft_key=True)
                     elif asset in maps:
                         frames = media_frames(root, asset, packed, wave_map=True)
