@@ -20,6 +20,7 @@ struct WindowPlacement {
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
   bool localPadding = false, halfOpen = false;
   double horizontalFov = 0;
+  bool softKey = false;
 
   Real rotation() const { return degrees * (std::numbers::pi_v<Real> / 180); }
 };
@@ -150,6 +151,9 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
         (exactExtent && (std::abs(x - midX) > halfX || std::abs(y - midY) > halfY))) return back;
     const UV uv{float(u), float(v)};
     auto front = texture(size, src, uv);
+    // Soft mattes keep fractional alpha through the source-over operation.
+    // Rounding coverage to a whole byte here would discard a dim emissive edge.
+    if (pose.softKey) return normal(back, rgba8::texel(front), pose.opacity);
     // Approximate the texture unit's central rounding bias before the blend.
     for (float& value : front) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
     return normal(back, front, pose.opacity);
