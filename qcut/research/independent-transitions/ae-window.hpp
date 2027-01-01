@@ -21,7 +21,7 @@ struct WindowPlacement {
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
   bool localPadding = false, halfOpen = false;
   double horizontalFov = 0;
-  bool softKey = false;
+  bool softKey = false, videoPlate = false;
   struct ParentCamera { float x, y, width, height; };
   std::optional<ParentCamera> parentCamera = std::nullopt;
 
@@ -94,11 +94,13 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
                   float(s * height / h), float(c * height / h), 0, 0,
                   0, 0, 1, 0, float((2 * cx - w) / h), float(1 - 2 * cy / h), -float(distance), 1};
     float focal = distance;
-    if (pose.parentCamera) {
+    if (pose.parentCamera || pose.videoPlate) {
       // The engine stores the vertical field of view in degrees before projection.
       const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
       const float angle = fovy * std::numbers::pi / 360;
       focal = std::cos(angle) / std::sin(angle);
+    }
+    if (pose.parentCamera) {
       const auto& camera = *pose.parentCamera;
       // Retain the half-angle quaternion rounding before applying the clip aspect.
       const float half = pose.degrees * std::numbers::pi / 360;
@@ -111,17 +113,22 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       panel.view[13] = camera.y;
     }
     panel.projection = inversePanelProjection(focal, aspect);
-    panel.overlay = panel.full = 1;
     panel.localPadding = pose.localPadding;
     panel.mirror = pose.mirror;
-    // Project the pre-masked surface before compositing it over the existing wall.
     PanelRenderer renderer;
-    std::vector<std::uint8_t> card(src.size());
-    if (renderer.renderScreens(size, src, src, card, {&panel, 1})) {
-      parallelPass(size, dst, [&](float, float, std::size_t index) {
-        return normal(readColor(dst, index), readColor(card, index), pose.opacity);
-      });
-      return;
+    if (pose.videoPlate) {
+      // Project and blend before RGBA8 quantization can erase fractional coverage.
+      panel.opacity = pose.opacity;
+      if (renderer.renderOver(size, src, dst, panel)) return;
+    } else {
+      panel.overlay = panel.full = 1;
+      std::vector<std::uint8_t> card(src.size());
+      if (renderer.renderScreens(size, src, src, card, {&panel, 1})) {
+        parallelPass(size, dst, [&](float, float, std::size_t index) {
+          return normal(readColor(dst, index), readColor(card, index), pose.opacity);
+        });
+        return;
+      }
     }
   }
 #endif
@@ -174,7 +181,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     auto front = texture(size, src, uv);
     // Soft mattes keep fractional alpha through the source-over operation.
     // Rounding coverage to a whole byte here would discard a dim emissive edge.
-    if (pose.softKey) return normal(back, rgba8::texel(front), pose.opacity);
+    if (pose.softKey || pose.videoPlate) return normal(back, rgba8::texel(front), pose.opacity);
     // Approximate the texture unit's central rounding bias before the blend.
     for (float& value : front) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
     return normal(back, front, pose.opacity);
