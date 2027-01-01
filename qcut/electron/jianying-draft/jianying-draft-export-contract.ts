@@ -58,7 +58,7 @@ export interface CapCut81MigrationCommitDto {
 	durabilityWarnings: string[];
 	ffprobeVersion: {
 		banner: string;
-		major: 8;
+		major: 8 | 9;
 		version: string;
 	};
 	ids: {
