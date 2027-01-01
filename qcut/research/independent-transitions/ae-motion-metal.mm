@@ -57,9 +57,10 @@ float2 grainTexel(float2 uv, float aspect, float scale) {
   return fma(uv, float2(aspect * scale, scale), float2(0.f)) * (1.f / scale);
 }
 
-float plateOctave(float2 a, float2 b, float count, float seed) {
+float plateOctave(float2 a, float2 b, float count, float seed, bool unit = false) {
   float first = paperNoise(a * count, 500.f / count, seed);
   float second = paperNoise(b * count, 300.f / count, seed);
+  if (unit) return (.5f + .5f * first) * .6f + (.5f + .5f * second) * .4f;
   return mix(first, second, .4f);
 }
 
@@ -74,8 +75,15 @@ fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p 
   return dye * (255.f * .88f);
 }
 
-fragment float particleNoise(Varying pixel [[stage_in]], constant float4& params [[buffer(0)]]) {
-  float count = exp2(floor(params.y));
+fragment float particleNoise(Varying pixel [[stage_in]], constant float4* data [[buffer(0)]]) {
+  // Preserve UNORM octave rounding and compute the reciprocal here. A CPU
+  // round trip through power can move a displacement across half a byte.
+  const float4 params = data[0];
+  const float3 weights = data[1].xyz;
+  const float contrast = data[1].w;
+  const float saturation = data[2].x;
+  float power = 2.f / max(.1f, params.y);
+  float count = exp2(floor(power));
   float2 a = grainTexel(pixel.uv, params.x, 500.f);
   float2 b = grainTexel(pixel.uv, params.x, 300.f);
   float3 dye;
@@ -83,12 +91,13 @@ fragment float particleNoise(Varying pixel [[stage_in]], constant float4& params
     float seed = float(k * 2);
     float2 srcA = k ? a : pixel.uv * float2(params.z, 1.f);
     float2 srcB = k ? b : pixel.uv * float2(params.w, 1.f);
-    float low = plateOctave(srcA, srcB, count, seed);
-    float high = plateOctave(srcA, srcB, 2 * count, seed);
-    dye[k] = mix(low, high, fract(params.y));
+    float low = plateOctave(srcA, srcB, count, seed, true);
+    float high = plateOctave(srcA, srcB, 2 * count, seed, true);
+    const float tone = mix(low, high, fract(power));
+    dye[k] = fma(tone - .5f, 1.f + (contrast > 0 ? 10.f * contrast : contrast), .5f);
   }
-  float grey = dot(dye, float3(.42f, 1.414f, .18f) / 2.014f);
-  return 4 * mix(grey, dye.r, .6f);
+  const float2 chroma = (weights.xy / (dot(weights, float3(1.f)) * 50.f)) * (50.f - saturation * 100.f);
+  return 2 * dot(dye, float3(1 - chroma.x - chroma.y, chroma)) - 1;
 }
 
 fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
@@ -437,8 +446,13 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
 }  // namespace
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
+  return power > 0 && metalParticleGrain(image, noise, ParticleGrain{2 / power});
+}
+
+bool metalParticleGrain(const Sampler& image, std::span<float> noise, ParticleGrain style) {
   const auto [x, y] = PrintGrain::displacementScale(image);
-  const std::array params{float(image.width) / image.height, power, x, y};
+  const std::array params{float(image.width) / image.height, style.scale, x, y,
+                          1.414f, .18f, .42f, style.contrast, style.saturation, 0.f, 0.f, 0.f};
   return motionPass(image, {}, noise, params, &MotionGPU::particleGrain);
 }
 
