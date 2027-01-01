@@ -558,7 +558,7 @@ it.runIf(process.platform === "darwin")(
 				["ae-swipe-open", "window-extent-v2"],
 				["ae-instant-photo", "photo-shutter-v2"],
 				["ae-pop-card", "card-clock-v1"],
-				["ae-dust-dissolve", "particle-raster-v4"],
+				["ae-dust-dissolve", "particle-raster-v5"],
 				["ae-graffiti-curtain", "split-plate-v1"],
 				["ae-paper-unfold", "split-plate-v1"],
 				["ae-paper-curl", "split-plate-v1"],
@@ -613,6 +613,24 @@ it.runIf(process.platform === "darwin")(
 			writeFixture({ root: local, preset: graph, version: "0".repeat(32) });
 			expect(installedMediaIds()).toEqual([graph.nativeId, paper.nativeId]);
 			const key = mediaPreviewKey({ id: graph.id });
+			const iris = MEDIA_CATALOG.find(({ id }) => id === "ae-fusion-iris");
+			if (!iris) throw new Error("Missing iris graph");
+			const id = iris.id;
+			writeFixture({ root: graphs, preset: iris });
+			const bundled = mediaPreviewKey({ id });
+			writeFixture({ root: local, preset: iris });
+			expect(mediaPreviewKey({ id })).toEqual(bundled);
+
+			const file = path.join(local, `${id}.qcae`);
+			writeFileSync(file, Buffer.alloc(1024));
+			const withTextures = mediaPreviewKey({ id });
+			expect(withTextures).not.toEqual(bundled);
+			expect(mediaPreviewKey({ id })).toEqual(withTextures);
+			writeFileSync(file, Buffer.alloc(1025));
+			expect(mediaPreviewKey({ id })).not.toEqual(withTextures);
+			rmSync(file);
+			expect(mediaPreviewKey({ id })).toEqual(bundled);
+			expect(mediaPreviewKey({ id: graph.id })).toEqual(key);
 			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", isolated);
 			expect(installedMediaIds()).toEqual([]);
 			writeFixture({ root: isolated, preset: graph });
