@@ -40,7 +40,7 @@ import { prepareAssFontsDirectory } from "./claude/handlers/claude-export-handle
 import { handleWordFilterCut } from "./ffmpeg-export-word-filter.js";
 import { handleMode1_5 } from "./ffmpeg-export-mode15.js";
 import { validateAudioInputStreams } from "./ffmpeg/audio-input-validation.js";
-import { prepareFFmpegFilterComplexScripts } from "./ffmpeg/filter-complex-script.js";
+import { prepareExportFilterScripts } from "./ffmpeg/filter-complex-script.js";
 import { formatFFmpegFailure } from "./ffmpeg/process-error.js";
 import { resolveNeuralVideoSources } from "./ffmpeg/neural-video-sources.js";
 import { withAlphaDecoders } from "./ffmpeg/video-alpha-probe.js";
@@ -397,8 +397,9 @@ export function setupExportHandler(tempManager: TempManager): void {
 						}
 					};
 					try {
-						const preparedFilterScripts = prepareFFmpegFilterComplexScripts({
+						const preparedFilterScripts = await prepareExportFilterScripts({
 							args,
+							ffmpegPath,
 							temporaryDirectory: outputDirPath,
 						});
 						cleanupFilterScripts = preparedFilterScripts.cleanup;
