@@ -57,21 +57,19 @@ float2 grainTexel(float2 uv, float aspect, float scale) {
   return fma(uv, float2(aspect * scale, scale), float2(0.f)) * (1.f / scale);
 }
 
-float particleOctave(float2 a, float2 b, float count, float seed) {
+float plateOctave(float2 a, float2 b, float count, float seed) {
   float first = paperNoise(a * count, 500.f / count, seed);
   float second = paperNoise(b * count, 300.f / count, seed);
   return mix(first, second, .4f);
 }
 
 fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p [[buffer(0)]]) {
-  float2 a500 = pixel.uv * float2(p.x, 1.f) * 512.f;
-  float2 b300 = pixel.uv * float2(p.y, 1.f) * 512.f;
   float2 dye;
   for (int k = 0; k < 2; ++k) {
     float seed = p.z + float(k * 2);
-    float a = mix(paperNoise(a500, 500.f / 512, seed), paperNoise(b300, 300.f / 512, seed), .4f);
-    float b = mix(paperNoise(a500 * 2, 500.f / 1024, seed), paperNoise(b300 * 2, 300.f / 1024, seed), .4f);
-    dye[k] = mix(a, b, 1.f / 11);
+    float2 a = k ? grainTexel(pixel.uv, p.w, 500.f) : pixel.uv * float2(p.x, 1.f);
+    float2 b = k ? grainTexel(pixel.uv, p.w, 300.f) : pixel.uv * float2(p.y, 1.f);
+    dye[k] = mix(plateOctave(a, b, 512.f, seed), plateOctave(a, b, 1024.f, seed), 1.f / 11);
   }
   return dye * (255.f * .88f);
 }
@@ -85,8 +83,8 @@ fragment float particleNoise(Varying pixel [[stage_in]], constant float4& params
     float seed = float(k * 2);
     float2 srcA = k ? a : pixel.uv * float2(params.z, 1.f);
     float2 srcB = k ? b : pixel.uv * float2(params.w, 1.f);
-    float low = particleOctave(srcA, srcB, count, seed);
-    float high = particleOctave(srcA, srcB, 2 * count, seed);
+    float low = plateOctave(srcA, srcB, count, seed);
+    float high = plateOctave(srcA, srcB, 2 * count, seed);
     dye[k] = mix(low, high, fract(params.y));
   }
   float grey = dot(dye, float3(.42f, 1.414f, .18f) / 2.014f);
@@ -446,7 +444,8 @@ bool metalParticleGrain(const Sampler& image, std::span<float> noise, float powe
 
 bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
   const auto [x, y] = PrintGrain::displacementScale(image);
-  return motionPass(image, {}, noise, std::array{x, y, seed, 0.f}, &MotionGPU::convergenceGrain);
+  const std::array params{x, y, seed, float(image.width) / image.height};
+  return motionPass(image, {}, noise, params, &MotionGPU::convergenceGrain);
 }
 
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
