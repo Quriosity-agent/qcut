@@ -131,7 +131,8 @@ class Composition {
     });
   }
 
-  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, bool isolated) {
+  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, const MediaGroup& group) {
+    const bool isolated = group.base == "clear" && group.layers.size() == 1;
     const float opacity = layer.opacity(time);
     if (opacity == 0 || (layer.motion && layer.motion->scale.at(time) < .0001f)) return;
     const auto& filter = layer.filter;
@@ -205,8 +206,9 @@ class Composition {
     }
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
-    // A single faded plate reaches RGBA8 only after opacity is applied.
-    if (isolated && paint && opacity < 1 && layer.blend == BlendMode::Normal &&
+    // A projected video can sample RGB under zero alpha next to a covered texel.
+    // Blending it onto clear here would erase that color before projection.
+    if (isolated && paint && (opacity < 1 || group.videoPlate) && layer.blend == BlendMode::Normal &&
         filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
         layer.postScale == 1 && layer.unmultUpper == 0) {
       parallelPass(image_, out, [&](float x, float y, std::size_t) {
@@ -349,8 +351,7 @@ class Composition {
 #endif
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
-      const bool isolated = group.base == "clear" && group.layers.size() == 1;
-      for (const auto& layer : group.layers) draw(layer, left, right, target, t, isolated);
+      for (const auto& layer : group.layers) draw(layer, left, right, target, t, group);
     };
     const double previous = at(std::max(0., progress - step_));
     const auto field = [&](const MediaLayer& layer, double t, const Sampler& size, Output dst) {
