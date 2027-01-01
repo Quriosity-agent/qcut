@@ -154,6 +154,8 @@ struct Turbulence {
   };
 
 #ifdef QCUT_METAL_AE_MOTION
+  bool metalWarp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
+                 Pixels field, float scale) const;
   bool metalDisplacement(const Sampler& plane, Output out, const RasterGrid& grid) const;
 #endif
 
