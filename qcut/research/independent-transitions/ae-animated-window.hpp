@@ -244,8 +244,8 @@ struct AnimatedWindow {
         };
         pose.horizontalFov = 39.6;
         pose.parentCamera = {axis(0, double(size.width) / size.height), axis(1, -1),
-                             scale * float(width.value(t) * 100) / 100,
-                             scale * float(height.value(t) * 100) / 100};
+                             scale * (float(width.value(t) * 100) / 100),
+                             scale * (float(height.value(t) * 100) / 100)};
       }
     }
     pose.expanded = pose.videoPlate || path.has_value() || anchorX != .5f || anchorY != .5f;
