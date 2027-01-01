@@ -14,18 +14,31 @@ import { debugError, debugLog } from "./constants";
 /** Timeout for health check spawn (ms) */
 const HEALTH_CHECK_TIMEOUT = 5000;
 
+export function parseFFmpegReleaseVersion({
+	banner,
+}: {
+	banner: string;
+}): string {
+	const match =
+		/^(?:ffmpeg|ffprobe) version n?(\d+(?:\.\d+)*)(?=[+\s-]|$)/i.exec(banner);
+	return match?.[1] ?? "unknown";
+}
+
 /**
  * Spawns a binary with `-version` and extracts the version string.
  */
-function checkBinaryVersion(
-	binaryPath: string,
-	binaryName: string
-): Promise<{ ok: boolean; version: string; error: string }> {
+export function checkBinaryVersion({
+	binaryPath,
+	binaryName,
+}: {
+	binaryPath: string;
+	binaryName: "FFmpeg" | "FFprobe";
+}): Promise<{ ok: boolean; version: string; error: string }> {
 	return new Promise((resolve) => {
 		try {
 			const proc = spawn(binaryPath, ["-version"], {
 				windowsHide: true,
-				stdio: ["ignore", "pipe", "pipe"],
+				stdio: ["ignore", "pipe", "ignore"],
 			});
 
 			const timeoutId = setTimeout(() => {
@@ -47,10 +60,9 @@ function checkBinaryVersion(
 				clearTimeout(timeoutId);
 				if (code === 0) {
 					const firstLine = stdout.split("\n")[0] ?? "";
-					const versionMatch = firstLine.match(/version\s+([\d.]+)/);
 					resolve({
 						ok: true,
-						version: versionMatch?.[1] ?? "unknown",
+						version: parseFFmpegReleaseVersion({ banner: firstLine }),
 						error: "",
 					});
 				} else {
@@ -92,8 +104,8 @@ export async function verifyFFmpegBinary(): Promise<FFmpegHealthResult> {
 	debugLog(`Health: FFprobe path: ${ffprobePath}`);
 
 	const [ffmpegResult, ffprobeResult] = await Promise.all([
-		checkBinaryVersion(ffmpegPath, "FFmpeg"),
-		checkBinaryVersion(ffprobePath, "FFprobe"),
+		checkBinaryVersion({ binaryPath: ffmpegPath, binaryName: "FFmpeg" }),
+		checkBinaryVersion({ binaryPath: ffprobePath, binaryName: "FFprobe" }),
 	]);
 
 	const errors: string[] = [];

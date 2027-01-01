@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { runCommand } from "../capcut-e2e/runtime.js";
+import {
+	EXPECTED_FFMPEG_VERSION,
+	parseBundledToolVersion,
+	runCommand,
+} from "../capcut-e2e/runtime.js";
 
 interface MutableBunRuntime {
 	spawn: (...args: unknown[]) => unknown;
@@ -52,5 +56,49 @@ describe("CapCut E2E command runtime", () => {
 			}
 			process.off("unhandledRejection", recordUnhandledRejection);
 		}
+	});
+});
+
+describe("CapCut E2E version binding", () => {
+	it.each([
+		"ffmpeg",
+		"ffprobe",
+	] as const)("accepts the pinned %s release and BtbN banners", (tool) => {
+		for (const token of [
+			"9.1-https://www.martin-riedl.de",
+			"n9.1-70-g8012bd6348",
+		]) {
+			const banner = `${tool} version ${token} Copyright`;
+			expect(
+				parseBundledToolVersion({
+					tool,
+					toolPath: tool,
+					stdout: `${banner}\nconfiguration: ...`,
+					stderr: "",
+				})
+			).toEqual({
+				banner,
+				path: tool,
+				version: EXPECTED_FFMPEG_VERSION,
+			});
+		}
+	});
+
+	it.each([
+		"",
+		"ffmpeg version 8.1.2",
+		"ffmpeg version 9.10",
+		"ffmpeg version 9.1.1",
+		"ffmpeg version n9x1",
+		"ffprobe version 9.1",
+	])("rejects a missing, wrong-tool or stale banner (%s)", (stdout) => {
+		expect(() =>
+			parseBundledToolVersion({
+				tool: "ffmpeg",
+				toolPath: "ffmpeg",
+				stdout,
+				stderr: "",
+			})
+		).toThrow();
 	});
 });

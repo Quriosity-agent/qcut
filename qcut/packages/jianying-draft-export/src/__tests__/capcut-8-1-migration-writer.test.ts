@@ -28,9 +28,9 @@ const VALID_PNG_BYTES = Buffer.from(
 const ffprobeVersion = spawnSync("ffprobe", ["-version"], {
 	encoding: "utf8",
 });
-const hasFfprobe8 =
+const hasSupportedFfprobe =
 	ffprobeVersion.status === 0 &&
-	/^ffprobe version 8(?:\.|\s)/i.test(ffprobeVersion.stdout);
+	/^ffprobe version n?[89](?:\.|\s|-)/i.test(ffprobeVersion.stdout);
 const hasFfmpeg =
 	spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;
 const temporaryDirectories: string[] = [];
@@ -332,7 +332,7 @@ afterEach(async () => {
 });
 
 describe("CapCut 8.1 migration bundle writer", () => {
-	it("rejects FFprobe versions other than major 8 before allocating output", async () => {
+	it("rejects unsupported FFprobe versions before allocating output", async () => {
 		const outputParentDirectory = await createTemporaryDirectory();
 
 		await expect(
@@ -343,11 +343,11 @@ describe("CapCut 8.1 migration bundle writer", () => {
 				snapshot: createEmptySnapshot(),
 				targetPlatform: "macos",
 			})
-		).rejects.toThrow("requires FFprobe major 8");
+		).rejects.toThrow("requires FFprobe major 8 or 9");
 		expect(await readdir(outputParentDirectory)).toEqual([]);
 	});
 
-	it.skipIf(!hasFfprobe8)(
+	it.skipIf(!hasSupportedFfprobe)(
 		"publishes the exact migration tree with identical content mirrors",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();
@@ -431,7 +431,9 @@ describe("CapCut 8.1 migration bundle writer", () => {
 					bytes: contentBuffers[0]?.length,
 					sha256: result.contentSha256,
 				},
-				ffprobe: { major: 8 },
+				ffprobe: {
+					major: /^ffprobe version n?9\b/i.test(ffprobeVersion.stdout) ? 9 : 8,
+				},
 				ids: result.ids,
 				timelineMaterialsSize: result.timelineMaterialsSize,
 			});
@@ -455,7 +457,7 @@ describe("CapCut 8.1 migration bundle writer", () => {
 		}
 	);
 
-	it.skipIf(!hasFfprobe8)(
+	it.skipIf(!hasSupportedFfprobe)(
 		"moves verified PNG assets under placeholder paths without source leakage",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();
@@ -508,7 +510,7 @@ describe("CapCut 8.1 migration bundle writer", () => {
 		}
 	);
 
-	it.skipIf(!hasFfprobe8)(
+	it.skipIf(!hasSupportedFfprobe)(
 		"writes generated LUT assets and mask references into the published bundle",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();
@@ -583,7 +585,7 @@ describe("CapCut 8.1 migration bundle writer", () => {
 		}
 	);
 
-	it.skipIf(!hasFfprobe8)(
+	it.skipIf(!hasSupportedFfprobe)(
 		"cleans the outer staging tree after asset probe failure",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();
@@ -603,7 +605,7 @@ describe("CapCut 8.1 migration bundle writer", () => {
 		}
 	);
 
-	it.skipIf(!hasFfprobe8)(
+	it.skipIf(!hasSupportedFfprobe)(
 		"allocates unique final bundles for concurrent writes",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();
@@ -625,7 +627,7 @@ describe("CapCut 8.1 migration bundle writer", () => {
 		}
 	);
 
-	it.skipIf(!(hasFfprobe8 && hasFfmpeg))(
+	it.skipIf(!(hasSupportedFfprobe && hasFfmpeg))(
 		"writes a real MP4 with matching probe metadata",
 		async () => {
 			const outputParentDirectory = await createTemporaryDirectory();

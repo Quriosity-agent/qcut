@@ -349,7 +349,7 @@ export async function loadCapCutGuiVisualExtractionManifest({
 			ffprobe: tools.ffprobe.report,
 		})
 	) {
-		throw new Error("GUI visual extraction toolchain 8.1.2 binding changed.");
+		throw new Error("GUI visual extraction toolchain binding changed.");
 	}
 	const exports = getExports({ result: gui.result });
 	const currentProbes = await probeExports({

@@ -7,7 +7,7 @@ const execFileAsync = promisify(execFile);
 
 export interface CapCut81FfprobeVersion {
 	banner: string;
-	major: 8;
+	major: 8 | 9;
 	version: string;
 }
 
@@ -33,23 +33,32 @@ export async function requireCapCut81Ffprobe({
 		stdout = String(result.stdout);
 	} catch (error) {
 		throw new Error(
-			`Unable to verify FFprobe 8 for CapCut migration: ${getErrorMessage({
+			`Unable to verify FFprobe for CapCut migration: ${getErrorMessage({
 				value: error,
 			})}`
 		);
 	}
 	const banner = stdout.split(/\r?\n/, 1)[0]?.trim() ?? "";
-	const match = /^ffprobe version\s+([0-9]+)(?:\.([^\s]+))?/i.exec(banner);
-	const major = match?.[1] ? Number.parseInt(match[1], 10) : Number.NaN;
-	if (major !== 8) {
+	return parseCapCut81FfprobeBanner({ banner });
+}
+
+export function parseCapCut81FfprobeBanner({
+	banner,
+}: {
+	banner: string;
+}): CapCut81FfprobeVersion {
+	const match =
+		/^ffprobe version\s+n?((8|9)(?:\.\d+)*(?:[-+][^\s]+)?)(?:\s|$)/i.exec(
+			banner
+		);
+	if (!match) {
 		throw new Error(
-			`CapCut 8.1 migration requires FFprobe major 8; received ${banner || "an unrecognized version banner"}.`
+			`CapCut 8.1 migration requires FFprobe major 8 or 9. Received ${banner || "an unrecognized version banner"}`
 		);
 	}
-	const version = match?.[2] ? `8.${match[2]}` : "8";
 	return {
 		banner,
-		major: 8,
-		version,
+		major: match[2] === "8" ? 8 : 9,
+		version: match[1],
 	};
 }

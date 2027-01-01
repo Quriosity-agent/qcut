@@ -112,6 +112,32 @@ describe("buildFFmpegArgs", () => {
 			expect(args).toContain("0:a?");
 		});
 
+		it("keeps the image input limit separate from the final audio and video duration", () => {
+			const args = buildFFmpegArgs(
+				createBaseOptions({
+					videoSources: [{ path: "/input.mp4", startTime: 0, duration: 10 }],
+					imageSources: [
+						{
+							path: "/image.png",
+							startTime: 1,
+							duration: 3,
+							trimStart: 0,
+							trimEnd: 0,
+							elementId: "img",
+						},
+					],
+					audioFiles: [{ path: "/voice.wav", startTime: 0 }],
+				})
+			);
+
+			const image = args.indexOf("/image.png");
+			expect(args.slice(image - 3, image)).toEqual(["-t", "3", "-i"]);
+			const outputLimit = args.lastIndexOf("-t");
+			expect(outputLimit).toBeGreaterThan(args.indexOf("/voice.wav"));
+			expect(args[outputLimit + 1]).toBe("10");
+			expect(args.filter((arg) => arg === "-t")).toHaveLength(2);
+		});
+
 		it("supports image-only timelines using a lavfi color base", () => {
 			const args = buildFFmpegArgs(
 				createBaseOptions({

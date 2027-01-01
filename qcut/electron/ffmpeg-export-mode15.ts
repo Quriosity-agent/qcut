@@ -31,7 +31,7 @@ import type {
 import { parseProgress, normalizeVideo } from "./ffmpeg/utils";
 import { buildTimelineAudioFilters } from "./ffmpeg/audio-filter-graph";
 import { appendStickerInputArgs } from "./ffmpeg-sticker-input";
-import { prepareFFmpegFilterComplexScripts } from "./ffmpeg/filter-complex-script";
+import { prepareExportFilterScripts } from "./ffmpeg/filter-complex-script";
 import {
 	completeFFmpegPassOutput,
 	restoreFFmpegPassInput,
@@ -398,8 +398,9 @@ async function mixOverlayAudio(
 			`🎧 [MODE 1.5 EXPORT] Audio mix command: ffmpeg ${mixArgs.join(" ")}`
 		);
 
-		const preparedFilterScripts = prepareFFmpegFilterComplexScripts({
+		const preparedFilterScripts = await prepareExportFilterScripts({
 			args: mixArgs,
+			ffmpegPath,
 			temporaryDirectory: frameDir,
 		});
 		await new Promise<void>((mixResolve, mixReject) => {
@@ -496,8 +497,9 @@ async function overlayStickerPass(
 
 	try {
 		const args = buildMode15StickerArgs(tempInput, outputFile, validStickers);
-		const preparedFilterScripts = prepareFFmpegFilterComplexScripts({
+		const preparedFilterScripts = await prepareExportFilterScripts({
 			args,
+			ffmpegPath,
 			temporaryDirectory: frameDir,
 		});
 

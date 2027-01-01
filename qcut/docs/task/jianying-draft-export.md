@@ -50,7 +50,7 @@ CapCut 导入之前。最可能的原因是旧 fixture 的文字渲染输入或�
 bun run capcut:e2e:fixtures -- --run-id <run-id>
 ```
 
-生成器只使用当前平台随 QCut 分发的 FFmpeg / FFprobe 8.1.2，不回退到系统
+生成器只使用当前平台随 QCut 分发的 FFmpeg / FFprobe 9.1，不回退到系统
 `PATH`。每个 run 包含：
 
 - 6 秒、180 帧、无音轨 H.264：前 3 秒冻结 testsrc2 的首帧作为 `CLIP A`，
@@ -192,7 +192,7 @@ runner 已实现真实 adapter 所需的 fail-closed 边界：
   解析四份 `draft_info.json` 镜像，核对结构、时间线语义及视频、音频、贴纸和 LUT
   的实际 bytes/SHA-256。
 - 截图和导出使用同一文件描述符快照绑定。视觉 bridge 固定覆盖 13 个检查，使用随
-  QCut 分发的 FFmpeg/FFprobe 8.1.2 重新探测 30 fps CFR、重新抽取指定帧，并从绑定的
+  QCut 分发的 FFmpeg/FFprobe 9.1 重新探测 30 fps CFR、重新抽取指定帧，并从绑定的
   PNG 独立复算 LUT/mask；manifest 自报的比较结果不能直接升级为 verified。
 
 这些是边界采样，不是内核级连续审计：不能证明两次采样之间发生后又恢复的修改，也

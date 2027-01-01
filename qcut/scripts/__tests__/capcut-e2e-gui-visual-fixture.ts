@@ -1,3 +1,4 @@
+import { EXPECTED_FFMPEG_VERSION } from "../capcut-e2e/runtime.js";
 import {
 	copyFile,
 	mkdtemp,
@@ -390,8 +391,16 @@ async function createVisualOracle({
 			status: verifiedVisuals ? "verified" : "unverified",
 		},
 		toolchain: {
-			ffmpeg: { banner: "ffmpeg 8.1.2", path: "/ffmpeg", version: "8.1.2" },
-			ffprobe: { banner: "ffprobe 8.1.2", path: "/ffprobe", version: "8.1.2" },
+			ffmpeg: {
+				banner: `ffmpeg version ${EXPECTED_FFMPEG_VERSION}`,
+				path: "/ffmpeg",
+				version: EXPECTED_FFMPEG_VERSION,
+			},
+			ffprobe: {
+				banner: `ffprobe version ${EXPECTED_FFMPEG_VERSION}`,
+				path: "/ffprobe",
+				version: EXPECTED_FFMPEG_VERSION,
+			},
 		},
 	};
 	oracle.overallStatus = deriveOverallVisualStatus({

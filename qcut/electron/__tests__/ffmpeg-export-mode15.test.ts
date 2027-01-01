@@ -17,6 +17,10 @@ vi.mock("child_process", () => ({
 	spawn: mocks.spawn,
 }));
 
+vi.mock("../ffmpeg/health", () => ({
+	checkBinaryVersion: async () => ({ ok: true, version: "9.1", error: "" }),
+}));
+
 vi.mock("../ffmpeg/utils", () => ({
 	getFFprobePath: vi.fn(() => "/mock/ffprobe"),
 	normalizeVideo: mocks.normalizeVideo,
@@ -114,7 +118,7 @@ describe("Mode 1.5 pass recovery", () => {
 				});
 			}
 			stickerSpawnArgs = args;
-			const filterScriptIndex = args.indexOf("-filter_complex_script");
+			const filterScriptIndex = args.indexOf("-/filter_complex");
 			if (filterScriptIndex >= 0) {
 				const filterScriptPath = args[filterScriptIndex + 1];
 				stickerScriptExistedBeforeClose =
@@ -316,9 +320,7 @@ describe("Mode 1.5 pass recovery", () => {
 			exportOptions: options({ denseKeyframes: true }),
 		});
 
-		const filterScriptIndex = stickerSpawnArgs.indexOf(
-			"-filter_complex_script"
-		);
+		const filterScriptIndex = stickerSpawnArgs.indexOf("-/filter_complex");
 		const filterScriptPath = stickerSpawnArgs[filterScriptIndex + 1];
 		expect(filterScriptIndex).toBeGreaterThan(-1);
 		expect(stickerSpawnArgs).not.toContain("-filter_complex");

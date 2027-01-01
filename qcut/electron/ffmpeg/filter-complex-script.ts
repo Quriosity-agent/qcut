@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { checkBinaryVersion } from "./health.js";
+import { isPackagedFFmpegPath } from "./paths.js";
 import { removeTemporaryDirectory } from "./temporary-files.js";
 
 export interface PreparedFFmpegFilterScripts {
@@ -11,6 +13,83 @@ export interface PreparedFFmpegFilterScripts {
 }
 
 const MAX_INLINE_FFMPEG_ARGUMENT_CODE_UNITS = 16_000;
+
+export type FilterScriptOption = "-/filter_complex" | "-filter_complex_script";
+
+// FFmpeg 6.0 needs the legacy spelling. FFmpeg 9.1 rejects it.
+const SLASH_OPTION_MINIMUM_MAJOR = 7;
+const filterScriptOptions = new Map<string, Promise<FilterScriptOption>>();
+
+function needsFilterScript({
+	args,
+	commandLengthThreshold,
+}: {
+	args: readonly string[];
+	commandLengthThreshold: number;
+}): boolean {
+	if (!args.includes("-filter_complex")) return false;
+	const estimatedCommandCodeUnits = args.reduce(
+		(total, argument) => total + argument.length + 3,
+		0
+	);
+	return estimatedCommandCodeUnits > commandLengthThreshold;
+}
+
+interface FilterCommand {
+	args: readonly string[];
+	ffmpegPath: string;
+	commandLengthThreshold?: number;
+}
+
+/** The packaged binary is pinned. Only large graphs on other binaries need a probe. */
+export function selectFilterScriptOption({
+	ffmpegPath,
+	args,
+	commandLengthThreshold = MAX_INLINE_FFMPEG_ARGUMENT_CODE_UNITS,
+}: FilterCommand): Promise<FilterScriptOption> | undefined {
+	if (!needsFilterScript({ args, commandLengthThreshold })) return;
+	if (isPackagedFFmpegPath({ ffmpegPath })) return;
+	const known = filterScriptOptions.get(ffmpegPath);
+	if (known) return known;
+
+	const selected = checkBinaryVersion({
+		binaryPath: ffmpegPath,
+		binaryName: "FFmpeg",
+	}).then(({ ok, version, error }): FilterScriptOption => {
+		if (!ok) {
+			filterScriptOptions.delete(ffmpegPath);
+			console.warn("[FFmpeg] Version check for a filter script failed", error);
+			return "-/filter_complex";
+		}
+		// Nightlies without a release number use the current spelling.
+		return Number.parseInt(version, 10) < SLASH_OPTION_MINIMUM_MAJOR
+			? "-filter_complex_script"
+			: "-/filter_complex";
+	});
+	filterScriptOptions.set(ffmpegPath, selected);
+	return selected;
+}
+
+export async function prepareExportFilterScripts({
+	ffmpegPath,
+	args,
+	commandLengthThreshold,
+	temporaryDirectory,
+}: FilterCommand & {
+	temporaryDirectory?: string;
+}): Promise<PreparedFFmpegFilterScripts> {
+	const scriptOption = await selectFilterScriptOption({
+		ffmpegPath,
+		args,
+		commandLengthThreshold,
+	});
+	return prepareFFmpegFilterComplexScripts({
+		args,
+		scriptOption,
+		commandLengthThreshold,
+		temporaryDirectory,
+	});
+}
 
 function retryableDirectoryCleanup({
 	directory,
@@ -37,34 +116,24 @@ function retryableDirectoryCleanup({
 
 export function prepareFFmpegFilterComplexScripts({
 	args,
+	scriptOption = "-/filter_complex",
 	temporaryDirectory = os.tmpdir(),
 	commandLengthThreshold = MAX_INLINE_FFMPEG_ARGUMENT_CODE_UNITS,
 }: {
 	args: readonly string[];
+	/** From `selectFilterScriptOption`, for the binary that runs the command. */
+	scriptOption?: FilterScriptOption;
 	temporaryDirectory?: string;
 	commandLengthThreshold?: number;
 }): PreparedFFmpegFilterScripts {
-	let filterCount = 0;
 	for (let index = 0; index < args.length; index += 1) {
 		if (args[index] !== "-filter_complex") continue;
-		filterCount += 1;
 		if (typeof args[index + 1] !== "string") {
 			throw new Error("FFmpeg filter_complex is missing its graph");
 		}
 		index += 1;
 	}
-	const estimatedCommandCodeUnits = args.reduce(
-		(total, argument) => total + argument.length + 3,
-		0
-	);
-	if (filterCount === 0) {
-		return {
-			args: [...args],
-			scriptPaths: [],
-			cleanup: async () => true,
-		};
-	}
-	if (estimatedCommandCodeUnits <= commandLengthThreshold) {
+	if (!needsFilterScript({ args, commandLengthThreshold })) {
 		return {
 			args: [...args],
 			scriptPaths: [],
@@ -99,7 +168,7 @@ export function prepareFFmpegFilterComplexScripts({
 				mode: 0o600,
 			});
 			scriptPaths.push(scriptPath);
-			preparedArgs.push("-filter_complex_script", scriptPath);
+			preparedArgs.push(scriptOption, scriptPath);
 			index += 1;
 		}
 		return { args: preparedArgs, scriptPaths, cleanup };

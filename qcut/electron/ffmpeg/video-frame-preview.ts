@@ -18,7 +18,11 @@ import {
 	normalizeVideoEnhancements,
 } from "./video-enhancement-filter.js";
 import { getVideoLabTemporalContextSeconds } from "./video-lab-filter.js";
-import { prepareFFmpegFilterComplexScripts } from "./filter-complex-script.js";
+import {
+	type FilterScriptOption,
+	prepareFFmpegFilterComplexScripts,
+	selectFilterScriptOption,
+} from "./filter-complex-script.js";
 import { removeTemporaryDirectory } from "./temporary-files.js";
 import { buildVideoFitFilter } from "./video-fit-filter.js";
 import { getFFmpegPath } from "./utils.js";
@@ -52,7 +56,7 @@ interface CompositionPreviewCommand {
 type PreparedTextAssLayer = Omit<TextAssLayer, "content"> & { path: string };
 
 const previewCache = new Map<string, PreviewCacheEntry>();
-const activeRequests = new Map<string, ChildProcess>();
+const activeRequests = new Map<string, Pick<ChildProcess, "kill">>();
 let previewCacheBytes = 0;
 
 function assertPreviewDimensions({
@@ -461,7 +465,34 @@ function prepareTextAssLayerFiles({
 	}
 }
 
-function runPreviewProcess({
+/** Lets a cancel reach a request that has no FFmpeg process to kill yet. */
+function waitForScriptOption({
+	requestId,
+	pending,
+}: {
+	requestId: string;
+	pending: Promise<FilterScriptOption>;
+}): Promise<FilterScriptOption> {
+	return new Promise((resolve, reject) => {
+		// Other previews may still need the same pending version check.
+		const waiting = {
+			kill: () => {
+				reject(new Error("Video frame preview cancelled"));
+				return true;
+			},
+		};
+		activeRequests.set(requestId, waiting);
+		void pending
+			.finally(() => {
+				if (activeRequests.get(requestId) === waiting) {
+					activeRequests.delete(requestId);
+				}
+			})
+			.then(resolve, reject);
+	});
+}
+
+async function runPreviewProcess({
 	requestId,
 	args,
 	timeoutMs = PROCESS_TIMEOUT_MS,
@@ -471,7 +502,14 @@ function runPreviewProcess({
 	timeoutMs?: number;
 }): Promise<Buffer> {
 	const ffmpegPath = getFFmpegPath();
-	const preparedFilterScripts = prepareFFmpegFilterComplexScripts({ args });
+	const pendingScriptOption = selectFilterScriptOption({ ffmpegPath, args });
+	const scriptOption =
+		pendingScriptOption &&
+		(await waitForScriptOption({ requestId, pending: pendingScriptOption }));
+	const preparedFilterScripts = prepareFFmpegFilterComplexScripts({
+		args,
+		scriptOption,
+	});
 	return new Promise<Buffer>((resolve, reject) => {
 		let child: ChildProcess;
 		try {

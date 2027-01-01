@@ -20,7 +20,7 @@ import type {
 
 import { debugLog, parseProgress, probeVideoFile } from "./ffmpeg/utils";
 import { appendStickerInputArgs } from "./ffmpeg-sticker-input";
-import { prepareFFmpegFilterComplexScripts } from "./ffmpeg/filter-complex-script";
+import { prepareExportFilterScripts } from "./ffmpeg/filter-complex-script";
 import { buildStickerFilterGraph } from "./ffmpeg/sticker-filter-graph";
 
 import { buildFilterCutComplex } from "./ffmpeg-filter-cut.js";
@@ -36,7 +36,10 @@ export async function runFFmpegCommand({
 	event?: IpcMainInvokeEvent;
 	ffmpegPath: string;
 }): Promise<void> {
-	const preparedFilterScripts = prepareFFmpegFilterComplexScripts({ args });
+	const preparedFilterScripts = await prepareExportFilterScripts({
+		args,
+		ffmpegPath,
+	});
 	await new Promise<void>((resolve, reject) => {
 		const process = spawn(ffmpegPath, preparedFilterScripts.args, {
 			windowsHide: true,

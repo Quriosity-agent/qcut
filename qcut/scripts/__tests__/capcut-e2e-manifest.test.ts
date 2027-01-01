@@ -1,3 +1,4 @@
+import { EXPECTED_FFMPEG_VERSION } from "../capcut-e2e/runtime.js";
 import { describe, expect, it } from "vitest";
 import type { FontGlyphCoverageReport } from "../capcut-e2e/font-coverage-contract.js";
 import {
@@ -154,16 +155,16 @@ function manifest(): CapCutE2eManifest {
 		},
 		createdAt: "2026-08-01T00:00:00.000Z",
 		ffmpeg: {
-			banner: "ffmpeg version 8.1.2",
+			banner: `ffmpeg version ${EXPECTED_FFMPEG_VERSION}`,
 			path: "/tools/ffmpeg",
-			version: "8.1.2",
+			version: EXPECTED_FFMPEG_VERSION,
 		},
 		ffprobe: {
-			banner: "ffprobe version 8.1.2",
+			banner: `ffprobe version ${EXPECTED_FFMPEG_VERSION}`,
 			path: "/tools/ffprobe",
 			sourceAudio: sourceAudioProbe(),
 			sourceVideo: sourceVideoProbe(),
-			version: "8.1.2",
+			version: EXPECTED_FFMPEG_VERSION,
 		},
 		fontFiles: {
 			ascii: { bytes: 100, path: asciiFontPath, sha256 },
@@ -193,13 +194,24 @@ describe("CapCut E2E fixture manifest", () => {
 			bytes: 200,
 			path: "/fonts/cjk.ttf",
 		});
-		expect(value.ffmpeg.version).toBe("8.1.2");
+		expect(value.ffmpeg.version).toBe(EXPECTED_FFMPEG_VERSION);
 		expect(value.ffprobe.sourceVideo).toEqual(sourceVideoProbe());
 		expect(value.ffprobe.sourceAudio).toEqual(sourceAudioProbe());
 		expect(value.sourceFrameCalibration.sourceFrameAIndex).toBe(45);
 		expect(value.sourceFrameCalibration.sourceFrameBIndex).toBe(135);
 		expect(value.artifacts.every(({ sha256 }) => sha256.length === 64)).toBe(
 			true
+		);
+	});
+
+	it.each([
+		"ffmpeg",
+		"ffprobe",
+	] as const)("rejects stale %s evidence", (tool) => {
+		const value = manifest();
+		Object.assign(value[tool], { version: "8.1.2" });
+		expect(() => validateManifest({ manifest: value })).toThrow(
+			"Manifest tools"
 		);
 	});
 

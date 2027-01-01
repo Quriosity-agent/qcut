@@ -1,3 +1,4 @@
+import { EXPECTED_FFMPEG_VERSION } from "../capcut-e2e/runtime.js";
 import { describe, expect, it } from "vitest";
 import {
 	getTargetKeys,
@@ -16,9 +17,10 @@ function isMonthEndBtbNRelease({ url }: { url: string }): boolean {
 }
 
 describe("FFmpeg binary manifest", () => {
-	it("pins FFmpeg 8.1.2 for every desktop target", async () => {
+	it("pins FFmpeg 9.1 for every desktop target", async () => {
 		const manifest = await loadFFmpegManifest();
-		expect(manifest.nativeVersion).toBe("8.1.2");
+		expect(manifest.nativeVersion).toBe("9.1");
+		expect(manifest.nativeVersion).toBe(EXPECTED_FFMPEG_VERSION);
 		expect(getTargetKeys({ manifest }).sort()).toEqual([
 			"darwin-arm64",
 			"darwin-x64",
@@ -27,7 +29,12 @@ describe("FFmpeg binary manifest", () => {
 		]);
 
 		for (const target of Object.values(manifest.targets)) {
-			expect(target.versionMarker).toContain("8.1.2");
+			// Bare 9.1 occurs inside both older 8.1.2 macOS binaries.
+			expect(target.versionMarker).toMatch(
+				target.platform === "darwin"
+					? /^9\.1-https:\/\/www\.martin-riedl\.de$/
+					: /^n9\.1-\d+-g[a-f0-9]+$/
+			);
 			expect(target.hardwareAccelerators.length).toBeGreaterThan(0);
 			const providedTools = target.artifacts.flatMap((artifact) =>
 				Object.keys(artifact.files)

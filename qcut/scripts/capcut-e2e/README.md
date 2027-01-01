@@ -20,7 +20,7 @@ without doubling embedded sound. Chinese is rendered only in
 `cjk-font-proof.png`, after cmap coverage is verified with
 `assertFontCoversText`.
 
-`manifest.json` records FFmpeg/FFprobe 8.1.2 banners, probes for both source
+`manifest.json` records FFmpeg/FFprobe 9.1 banners, probes for both source
 files, artifact hashes, font coverage reports, and hashes of the exact ASCII
 and CJK font files used for rendering. FFmpeg `astats` also measures the two
 audio windows from zero crossings: Clip A must be 440 Hz and Clip B 660 Hz,
@@ -48,7 +48,7 @@ QCUT_CAPCUT_E2E_CJK_FONT=/absolute/path/to/font.ttf \
 ```
 
 `QCUT_CAPCUT_E2E_ASCII_FONT` can similarly override the platform ASCII font.
-The command only accepts QCut's staged FFmpeg and FFprobe 8.1.2 binaries for
+The command only accepts QCut's staged FFmpeg and FFprobe 9.1 binaries for
 the current platform; it never falls back to `ffmpeg-static` or the system
 `PATH`.
 

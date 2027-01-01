@@ -10,7 +10,6 @@ import {
 	rm,
 	stat,
 	symlink,
-	truncate,
 	unlink,
 	utimes,
 	writeFile,
@@ -21,9 +20,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { verifyCapCut81MigrationBundle } from "../capcut-8-1-migration-bundle-reader.js";
 import { buildCapCut81MigrationScaffold } from "../capcut-8-1-migration-scaffold.js";
 import { capCut81MigrationInstallerTesting } from "../capcut-8-1-migration-installer.js";
-import { CAPCUT_8_1_INSTALL_LIMITS } from "../capcut-8-1-migration-installer-limits.js";
+import * as installLimits from "../capcut-8-1-migration-installer-limits.js";
 import { writeTrustedCapCut81MigrationBundle } from "../capcut-8-1-migration-writer.js";
 
+const { CAPCUT_8_1_INSTALL_LIMITS } = installLimits;
 const DRAFT_ID = "11111111-2222-4333-8444-555555555555";
 const PLACEHOLDER_ID = "66666666-7777-4888-8999-AAAAAAAAAAAA";
 const PROJECT_ID = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
@@ -36,9 +36,9 @@ const temporaryDirectories: string[] = [];
 const ffprobeVersion = spawnSync("ffprobe", ["-version"], {
 	encoding: "utf8",
 });
-const hasFfprobe8 =
+const hasSupportedFfprobe =
 	ffprobeVersion.status === 0 &&
-	/^ffprobe version 8(?:\.|\s)/i.test(ffprobeVersion.stdout);
+	/^ffprobe version n?[89](?:\.|\s|-)/i.test(ffprobeVersion.stdout);
 
 interface BundleFixture {
 	assetPath: string;
@@ -496,7 +496,7 @@ describe.skipIf(process.platform !== "darwin")(
 			);
 		});
 
-		it.skipIf(!hasFfprobe8)(
+		it.skipIf(!hasSupportedFfprobe)(
 			"writes, renames, verifies, and installs a real generated bundle",
 			async () => {
 				const outputParentDirectory = await createTemporaryDirectory({
@@ -1195,21 +1195,37 @@ describe.skipIf(process.platform !== "darwin")(
 			).rejects.toThrow("directory-depth limit");
 		});
 
-		it("rejects a sparse draft tree beyond the total-byte limit", async () => {
+		it("rejects aggregate draft bytes above the limit across multiple files", async () => {
 			const bundle = await createBundleFixture();
 			const target = await createTargetFixture();
-			const sparsePath = join(bundle.sourceDraftDirectory, "oversized.sparse");
-			await writeFile(sparsePath, "");
-			await truncate(sparsePath, CAPCUT_8_1_INSTALL_LIMITS.treeTotalBytes + 1);
-
-			await expect(
-				capCut81MigrationInstallerTesting.installForMac({
-					assertTargetAppClosed: async () => undefined,
-					capCutAppPath: target.capCutAppPath,
-					outputDirectory: bundle.outputDirectory,
-					targetDraftStoreDirectory: target.targetDraftStoreDirectory,
-				})
-			).rejects.toThrow("total-byte limit");
+			// HFS+ allocates the full 512 GiB for a truncated fixture.
+			const bytesPerFile = 512 * 1024;
+			await Promise.all(
+				["a", "b"].map((name) =>
+					writeFile(
+						join(bundle.sourceDraftDirectory, name),
+						Buffer.alloc(bytesPerFile)
+					)
+				)
+			);
+			const limits = vi
+				.spyOn(installLimits, "CAPCUT_8_1_INSTALL_LIMITS", "get")
+				.mockReturnValue({
+					...CAPCUT_8_1_INSTALL_LIMITS,
+					treeTotalBytes: 2 * bytesPerFile - 1,
+				});
+			try {
+				await expect(
+					capCut81MigrationInstallerTesting.installForMac({
+						assertTargetAppClosed: async () => undefined,
+						capCutAppPath: target.capCutAppPath,
+						outputDirectory: bundle.outputDirectory,
+						targetDraftStoreDirectory: target.targetDraftStoreDirectory,
+					})
+				).rejects.toThrow("total-byte limit");
+			} finally {
+				limits.mockRestore();
+			}
 		});
 
 		it("rejects declared timeline material bytes beyond the install ceiling", async () => {

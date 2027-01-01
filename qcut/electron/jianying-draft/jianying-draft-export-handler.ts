@@ -70,11 +70,7 @@ interface RuntimeCommitResult {
 	draftStoreDirectory: string;
 	durability: "best-effort" | "fsync-complete";
 	durabilityWarnings: readonly string[];
-	ffprobeVersion: {
-		banner: string;
-		major: 8;
-		version: string;
-	};
+	ffprobeVersion: CapCut81MigrationCommitDto["ffprobeVersion"];
 	generatedAssets: readonly unknown[];
 	ids: {
 		draftId: string;
