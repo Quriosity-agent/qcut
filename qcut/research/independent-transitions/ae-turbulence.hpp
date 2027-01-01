@@ -17,6 +17,9 @@ struct Turbulence {
   enum class Accumulation { Signed, Unit };
   Accumulation accumulation = Accumulation::Signed;
 
+  enum class WarpOrigin { Texel, Bottom, Top };
+  WarpOrigin origin = WarpOrigin::Texel;
+
   using Pair = std::array<float, 2>;
 
   static float fraction(float x) { return x - std::floor(x); }
@@ -213,13 +216,30 @@ struct Turbulence {
     warp(image, src, out, plane, scratch, scale, image);
   }
 
+  // The raster shader folds in normalized space, before the texture unit snaps
+  // the sample to 1/256 texel. A mathematically equivalent fmod can miss a carry.
+  static float mirrorDisplacement(float uv, float high, float low, float gain) {
+    const float delta = std::fma(low / 255, 1.f / 255, high / 255 - .5f);
+    return std::abs(2 * fraction(std::fma(delta, gain, uv) * .5f + .5f) - 1);
+  }
+
   void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
             Pixels scratch, float scale, const Sampler& source) const {
+    std::optional<RasterGrid> grid;
+    if (origin != WarpOrigin::Texel && reflect && !pinEdges) grid.emplace(image);
+    const float gainX = scale / image.width, gainY = scale / image.height;
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       // Keep snapped coordinates in texels. Normalising a second time can
       // flip a four-bit tie in the high byte and displace a sharp edge.
       const auto n = rgba8::sampleBytesXY(plane, scratch, x * plane.width / image.width,
                                           y * plane.height / image.height);
+      if (grid) {
+        const auto st = grid->seed(std::size_t(x), std::size_t(y), origin == WarpOrigin::Top);
+        const float u = mirrorDisplacement(st.u, n[0], n[1], gainX);
+        const float v = mirrorDisplacement(st.v, n[2], n[3], gainY);
+        return quantizePlate(source.sampleXY(src, plateCoordinate(u, source.width),
+                                            source.height - plateCoordinate(v, source.height)));
+      }
       UV uv{(x + scale * ((n[0] + n[1] / 255) / 255 - .5f)) / image.width,
             (y - scale * ((n[2] + n[3] / 255) / 255 - .5f)) / image.height};
       if (pinEdges) {
