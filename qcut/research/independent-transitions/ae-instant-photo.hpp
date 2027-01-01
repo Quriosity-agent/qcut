@@ -46,7 +46,10 @@ class InstantPhoto {
     UV at(float dx, float dy) const {
       float u, v;
       if (!card.intersect(dx, dy, dx * depth - x, dy * depth - y, u, v)) return {-100, -100};
-      return {.5f + u / width, .5f + v / height};
+      u = .5f + u / width;
+      v = .5f + v / height;
+      undoLocalPadding(u, v);
+      return {u, v};
     }
   };
 
@@ -56,18 +59,34 @@ class InstantPhoto {
     return curve.sample((t - left) / (right - left));
   }
 
+  // Straight 3D keys also go through the exporter's arc-length table.
+  static MotionPath<3, true> straight(Point<3> from, Point<3> to) {
+    return {from, from, to, to};
+  }
+
+  static Point<3> position(double t) {
+    constexpr Point<3> initial{.5, .5, 0}, close{.5, .5, -.25};
+    constexpr Point<3> held{.5, 940. / 1440, 2300. / 1440};
+    constexpr Point<3> away{-1618. / 1080, -324. / 1440, 1574. / 1440};
+    static const auto zoom = straight(initial, close);
+    static const auto fall = straight(close, held);
+    static const auto depart = straight(held, away);
+    if (t <= 6) return zoom.sample(ramp(t, 0, 6, {.52, .074, .67, .963}));
+    if (t <= 14) return fall.sample(ramp(t, 6, 14, {.34, 0, .5, 1}));
+    if (t <= 15) return held;
+    return depart.sample(ramp(t, 15, 28, {1, 0, .999, 1}));
+  }
+
   // Position Z uses a 1440-unit canvas, with the lens defined on its 1080-unit width.
   static Pose shot(double t) {
-    const float zoom = ramp(t, 0, 6, {.52, .074, .67, .963});
-    const float fall = ramp(t, 6, 14, {.34, 0, .5, 1});
-    const float depart = ramp(t, 15, 28, {1, 0, .999, 1});
+    const auto point = position(t);
     const float tilt = ramp(t, 15, 28, {.6, 0, .999, 1});
     const float spin = ramp(t, 15, 28, {.47, 0, .999, 1});
     const float end = std::clamp(t - 28., 0., 1.);
     return {
-        -1.998148f * depart - 2.569445f * end,
-        -.15277778f * fall + .87777778f * depart + 1.08680556f * end,
-        -.25f * zoom + 1.84722222f * fall - .50416667f * depart - .77430556f * end,
+        float(point[0] - .5) - 2.569445f * end,
+        float(.5 - point[1]) + 1.08680556f * end,
+        float(point[2]) - .77430556f * end,
         9 * ramp(t, 0, 4, {.3, 0, .83, 1}) - 41 * ramp(t, 4, 14, {.3, 0, .51, 1}) - 43 * tilt - 10 * end,
         18 * ramp(t, 0, 14, {.57, 0, .86, 1}) + 7 * tilt + 1.5f * end,
         -10 * ramp(t, 0, 14, {.421101892, 0, .849206025, 1}) + 83.630464f * spin + 11.369536f * end};
@@ -111,13 +130,15 @@ class InstantPhoto {
   void background(const Sampler& s, Pixels b, double t) {
     const float fade = 1 - ramp(t, 14, 29, {.73, 0, .66, 1});
     const float turn = 1 - ramp(t, 7, 29, {.81, 0, .66, 1});
-    const float shift = 1 - ramp(t, 14, 29, {.63, 0, .66, 1});
+    static const auto approach = straight({540, 788, 400}, {540, 720, 0});
+    const auto point = approach.sample(ramp(t, 14, 29, {.63, 0, .66, 1}));
     const WindowMask border(s, 22 * fade);
     parallelPass(s, back_, [&](float x, float y, size_t i) {
       return border.apply(x, y, readColor(b, i));
     });
     adjustBrightness(s, back_, image_, -.66f * fade);
-    Plane plane(s, {0, 68 * shift / 1440, 400 * shift / 1440, 28 * turn, 15 * turn, 6 * turn});
+    Plane plane(s, {0, float((point[1] - 720) / 1440), float(point[2] / 1440),
+                    28 * turn, 15 * turn, 6 * turn});
     parallelPass(s, back_, [&](float x, float y, size_t) {
       auto uv = plane.at(x - s.width * .5f, y - s.height * .5f);
       return uv.inside() ? samplePlate(s, image_, uv) : Color{};
@@ -151,13 +172,18 @@ class InstantPhoto {
     parallelPass(s, image_, [&](float x, float y, size_t i) {
       const auto seed = grid.seed(std::size_t(x), std::size_t(y), true);
       std::array<UV, 6> path;
-      for (int j = 0; j < 6; ++j) path[j] = planes[j].at(x - .5f * s.width, y - .5f * s.height);
+      // Mix bottom-up UVs before testing the closed edge. Flipping after the
+      // interpolation can exclude a tap that rounds onto the upper boundary.
+      for (int j = 0; j < 6; ++j) {
+        path[j] = planes[j].at(x - .5f * s.width, y - .5f * s.height);
+        path[j].v = 1 - path[j].v;
+      }
       Color sum{};
       for (unsigned j = 0; j < shutter.taps; ++j) {
         const float a = shutter.phase(seed, j);
         const int k = std::clamp(int(a), 0, 4);
         UV uv{std::lerp(path[k].u, path[k + 1].u, a - k), std::lerp(path[k].v, path[k + 1].v, a - k)};
-        if (uv.inside()) accumulate(sum, rgba8::texel(texture(s, paper_, uv)));
+        if (uv.inside()) accumulate(sum, rgba8::texel(texture(s, paper_, {uv.u, 1 - uv.v})));
       }
       for (auto& c : sum) c *= 1.f / shutter.taps;
       return normal(readColor(back_, i), quantize(sum));
