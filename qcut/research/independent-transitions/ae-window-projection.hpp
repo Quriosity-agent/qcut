@@ -53,9 +53,9 @@ struct alignas(16) ScreenPanel {
   std::array<float, 4> crop{}, transform{};
   float opacity = 1, reveal = 0;
   unsigned full = 0, second = 0, overlay = 0;
-  unsigned localPadding = 0, white = 0, mirror = 0;
+  unsigned localPadding = 0, white = 0, mirror = 0, bottomTexture = 0;
 };
-static_assert(sizeof(ScreenPanel) == 192);
+static_assert(sizeof(ScreenPanel) == 208);
 
 bool projectedFilmEdge(const Sampler& size, float width, float height, Output coverage);
 
