@@ -151,7 +151,7 @@ const hostPreviewVersions = new Map([
 	["soft-memory", "streak-sampling-v1"],
 	["wave-slide-right", "streak-sampling-v2"],
 	["pearl-blur", "aperture-sampling-v1"],
-	["sticky-note", "paper-sampling-v1"],
+	["sticky-note", "paper-sampling-v2"],
 	["horizontal-lines", "scan-rounding-v1"],
 	["vertical-lines", "scan-rounding-v1"],
 	["glitch", "scan-rounding-v1"],
@@ -258,11 +258,7 @@ for (const { id, graph, layers } of recipes) {
 		mediaPreviewVersions.set(id, "travel-shutter-v1");
 }
 
-for (const id of [
-	"ae-instant-camera",
-	"ae-flipping-flash",
-	"ae-trending-stickers",
-]) {
+for (const id of ["ae-instant-camera", "ae-flipping-flash"]) {
 	mediaPreviewVersions.set(id, "window-path-v1");
 }
 
@@ -275,22 +271,39 @@ for (const id of [
 	mediaPreviewVersions.set(id, "filtered-sequence-v3");
 }
 
-for (const id of ["seq-peel", "seq-thermal"]) {
-	mediaPreviewVersions.set(id, "filtered-sequence-v2");
-}
+mediaPreviewVersions.set("seq-thermal", "filtered-sequence-v2");
+mediaPreviewVersions.set("seq-peel", "peel-raster-v1");
 
 for (const id of ["seq-convergence", "seq-gold-dust"]) {
 	mediaPreviewVersions.set(id, "sequence-clock-v4");
 }
 
-for (const id of ["ae-window-drift", "ae-window-stack", "ae-curtain-grid"]) {
-	mediaPreviewVersions.set(id, "filtered-fxaa-v3");
+mediaPreviewVersions.set("ae-curtain-grid", "filtered-fxaa-v3");
+for (const id of ["ae-window-drift", "ae-window-stack"]) {
+	mediaPreviewVersions.set(id, "panel-projection-v1");
 }
+for (const id of [
+	"ae-bamboo-leaves",
+	"ae-tide",
+	"ae-newspaper",
+	"ae-flame-burst",
+]) {
+	mediaPreviewVersions.set(id, "texture-cut-v1");
+}
+for (const id of ["ae-curtain-bounce", "ae-depth-shake"]) {
+	mediaPreviewVersions.set(id, "axis-dither-v1");
+}
+
+mediaPreviewVersions.set("ae-bite", "curved-matte-v1");
+mediaPreviewVersions.set("ae-wave-blur", "inflate-mesh-v1");
+mediaPreviewVersions.set("ae-glitch-collage", "luma-ramp-v1");
+mediaPreviewVersions.set("ae-trending-stickers", "portrait-track-v1");
 
 mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v2");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
-mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v3");
+mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v2");
+mediaPreviewVersions.set("ae-pop-card", "card-clock-v1");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v4");
 mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v3");
 mediaPreviewVersions.set("ae-swipe-open", "window-extent-v2");
 mediaPreviewVersions.set("seq-lightning", "lightning-gate-v1");
