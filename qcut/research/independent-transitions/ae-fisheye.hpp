@@ -38,14 +38,18 @@ struct FisheyePlane {
   }
 
   static UV unwrap(float x, float y) {
-    // The inset grid has a slight conformal bow. Fourth-order expansion of
-    // the mesh UVs (in millionths), independent of bend and render size.
-    using Point = std::complex<float>;
+    // Model the inset mesh in millionths of a UV unit. The conformal
+    // term describes the bow and the conjugate terms capture axis skew.
+    using Point = std::complex<double>;
     const Point z{x, y};
-    auto offset = Point{.14f, .03f} * z + Point{.11f, 1.96f};
-    offset = offset * z + Point{.53f, -.33f};
-    offset = offset * z + Point{-4.76f, 1.35f};
-    offset = offset * z + Point{1.02f, 2.66f};
+    auto offset = Point{.029, -.011} * z + Point{.049, .040};
+    offset = offset * z + Point{.143, .035};
+    offset = offset * z + Point{.105, 1.959};
+    offset = offset * z + Point{.558, -.345};
+    offset = offset * z + Point{-4.728, 1.371};
+    offset = offset * z + Point{1.012, 2.657};
+    offset += std::conj(z) * (Point{-.006, -.014} + .004 * std::conj(z));
+    offset += Point{.009, .005} * std::norm(z);
     return {float(.5 + .4999 * x + 1e-6 * offset.real()),
             float(.5 + .4999 * y + 1e-6 * offset.imag())};
   }
