@@ -1,5 +1,10 @@
 """Procedural geometry tests for peeling, pose selection, depth and projected shadows."""
 
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -76,6 +81,63 @@ class PeelTests(MediaFixture):
         second = self.pixels()[4]
         self.assertGreater(first[45, 80, 0], 150)
         np.testing.assert_array_equal(first, second)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_metal_depth_ties_viewport_and_translucent_fallback(self):
+        self.mesh(mask=0)
+        root = Path(__file__).resolve().parent
+        probe = self.root / "peel-raster"
+        source = r"""
+#include "sequence-peel.hpp"
+#include "ae-metal.hpp"
+#include <cassert>
+
+using namespace qcut::transitions;
+
+int main() {
+  if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
+  ae::MediaArchive archive("seq-unit");
+  int count, offset, split;
+  double cut;
+  std::string kind;
+  archive.record(kind, count, offset, split, cut);
+  auto plate = archive.readTexture();
+  Peel peel(archive);
+  archive.finishIndex();
+  for (Sampler grid : {Sampler(256, 144), Sampler(181, 321)}) {
+    ae::peelFrame(archive, plate, .5, peel.vertices_);
+    auto& mesh = peel.vertices_;
+    std::vector<std::uint8_t> src(grid.width * grid.height * 4, 255);
+    const auto center = 4 * (grid.height / 2 * grid.width + grid.width / 2);
+    auto draw = [&] {
+      peel.sheet_.assign(src.size(), 0);
+      assert(peel.rasterMetal(grid, src, .5));
+      assert(peel.sheet_[3] == 0 && peel.sheet_[center + 3] == 255);
+      return peel.sheet_[center];
+    };
+    for (int i = 0; i < 3; ++i) mesh[i].z = 0;
+    // Equal depth retains the first face. A closer face wins even when submitted last.
+    const int front = draw();
+    for (int i = 0; i < 3; ++i) std::swap(mesh[i], mesh[i + 3]);
+    assert(draw() + 50 < front);
+    for (int i = 3; i < 6; ++i) mesh[i].z = .12f;
+    assert(draw() > 150);
+    src.back() = 254;
+    assert(!peel.rasterMetal(grid, src, .5));
+  }
+}
+"""
+        subprocess.run([
+            *shlex.split(os.environ.get("CXX") or "c++"), "-std=c++20", "-O2",
+            "-Wall", "-Wextra", "-Werror", "-I", root, "-DQCUT_METAL_PEEL",
+            "-fobjc-arc", "-framework", "Metal", "-framework", "Foundation", "-lz",
+            root / "peel-raster.mm", "-fno-access-control", "-x", "objective-c++",
+            "-", "-o", probe,
+        ], input=source, text=True, check=True, timeout=90)
+        result = subprocess.run([probe], env=self.env, timeout=30)
+        if result.returncode == 77:
+            self.skipTest("Shared Metal textures unavailable")
+        result.check_returncode()
 
     def test_transparent_folds_keep_earlier_visible_fragments(self):
         colors = ((40, 0, 0, 64), (0, 0, 0, 0))
