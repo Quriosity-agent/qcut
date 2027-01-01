@@ -54,20 +54,27 @@ struct Turbulence {
     std::vector<int> coordinates;
     std::vector<Cell> cells;
 
-    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect, float offset = 0) {
+    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect,
+         float offset = 0, bool foldFrequency = false) {
       // Recover the integer plane width before folding the two reciprocals.
       // Multiplying by inverse aspect instead moves the high octaves at HD sizes.
       const float width = std::round(length / aspect);
       constexpr float rate = 1.f / 56;
       const float scale = vertical ? width * (100 * ((1.f / length) * rate)) : 100 * rate;
+      // In the dust field the final octave scale and lattice frequency multiply
+      // before the coordinate. Rounding that product later moves packed byte carries.
+      const bool fold = foldFrequency && octave > 0;
+      const float frequency = extent * .01f;
+      const int steps = fold ? octave - 1 : octave;
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
         float p = std::fma(uv - offset, 1 / pitch, -10);
-        for (int k = 0; k < octave; ++k) {
+        for (int k = 0; k < steps; ++k) {
           const float centered = std::fma(p, aspect, -.5f);
           p = (centered + .5f) * scale;
         }
-        p *= extent * .01f;
+        if (fold) p = (std::fma(p, aspect, -.5f) + .5f) * (scale * frequency);
+        else p *= frequency;
         const int left = int(std::floor(p));
         const float t = p - left;
         if (coordinates.empty() || coordinates.back() < left) coordinates.push_back(left);
@@ -85,11 +92,11 @@ struct Turbulence {
     std::vector<std::array<Pair, 2>> field;
 
     Octave(const Sampler& plane, float pitch, float evolution, int level, float gain,
-           Gradient sampleGradient = gradient, float offsetY = 0)
+           Gradient sampleGradient = gradient, float offsetY = 0, bool foldFrequency = false)
         : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
-            level, false, 1),
+            level, false, 1, 0, foldFrequency),
           y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
-            level, true, float(plane.height) / plane.width, offsetY),
+            level, true, float(plane.height) / plane.width, offsetY, foldFrequency),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
@@ -129,7 +136,8 @@ struct Turbulence {
     }
   };
 
-  void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient) const {
+  void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient,
+                    bool foldFrequency = false) const {
     if (!std::isfinite(complexity) || !std::isfinite(pitch) || pitch < .01f ||
         !std::isfinite(evolution))
       throw std::invalid_argument("Invalid turbulence field");
@@ -138,7 +146,7 @@ struct Turbulence {
     float norm = 0;
     for (int i = 0; i < levels; ++i) {
       const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
-      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY);
+      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY, foldFrequency);
       norm += gain;
     }
     parallelPass(plane, out, [&](float x, float y, std::size_t) {
