@@ -50,6 +50,19 @@ class InstantPhotoTests(MediaFixture):
             with self.subTest(frame=index, x=x, y=y):
                 np.testing.assert_allclose(frames[index, y, x], rgba, rtol=0, atol=2)
 
+    def test_spatial_shutter_and_backdrop_edges(self):
+        frames = self.exposure(24, 256, 144)
+        # Separate a shutter tap on the upper edge from the blurred background silhouette.
+        for tick, y, x, expected in (
+            (6, 33, 6, (35, 35, 35, 154)),
+            (9, 44, 94, (38, 38, 38, 255)),
+            (12, 14, 81, (0, 0, 0, 128)),
+            (14, 61, 175, (210, 210, 210, 255)),
+            (17, 89, 53, (117, 117, 117, 255)),
+        ):
+            with self.subTest(frame=tick, x=x, y=y):
+                np.testing.assert_allclose(frames[tick, y, x], expected, rtol=0, atol=2)
+
     def test_vertical_clock_and_flash(self):
         frames = self.exposure(41, 90, 160)
         np.testing.assert_array_equal(frames[:8, 80, 45, 0], [25, 30, 30, 40, 40, 50, 50, 60])
