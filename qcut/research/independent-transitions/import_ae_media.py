@@ -76,9 +76,9 @@ def media_path(root, asset):
     return path
 
 
-def wave_maps(recipe):
+def input_assets(recipe, op, port):
     graph = recipe.get("graph", ())
-    plates = {node["inputs"][2] for node in graph if node["op"] == "wave"}
+    plates = {node["inputs"][port] for node in graph if node["op"] == op and node.get("inputs")}
     return {
         layer["asset"]
         for node in graph if node["id"] in plates
@@ -86,14 +86,18 @@ def wave_maps(recipe):
     }
 
 
-def media_frames(root, asset, packed, *, wave_map=False):
+def wave_maps(recipe):
+    return input_assets(recipe, "wave", 2)
+
+
+def media_frames(root, asset, packed, *, wave_map=False, soft_key=False):
     if asset == "time-prism-curves":
         from import_time_prism import curves
         return curves(root)
     path = media_path(root, asset)
     if asset.endswith(".mp4"):
         from ae_video import decode_video
-        return decode_video(path, packed, wave_map=wave_map)
+        return decode_video(path, packed, wave_map=wave_map, soft_key=soft_key)
     return sequence_frames(path)
 
 
@@ -550,8 +554,11 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                         emit_layer(f, layer, textures)
                 pixel_counts = {}
                 maps = wave_maps(recipe)
+                keys = input_assets(recipe, "soft-key", 0)
                 for asset, packed in textures:
-                    if asset in maps:
+                    if asset in keys:
+                        frames = media_frames(root, asset, packed, soft_key=True)
+                    elif asset in maps:
                         frames = media_frames(root, asset, packed, wave_map=True)
                     else:
                         frames = media_frames(root, asset, packed)
