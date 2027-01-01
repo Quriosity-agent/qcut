@@ -82,7 +82,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     src = scratch;
   }
 #ifdef QCUT_METAL_AE_WINDOW
-  if (pose.horizontalFov > 0 && pose.degrees != 0 && !projected && !pose.mirror) {
+  if (pose.horizontalFov > 0 && !projected && !pose.mirror) {
     const float aspect = w / h;
     const double distance = (double(size.width) / size.height) /
                             std::tan(pose.horizontalFov * std::numbers::pi / 360);
