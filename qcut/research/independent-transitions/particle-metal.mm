@@ -242,4 +242,88 @@ void ParticleField::render(Pixels a, Pixels b, Output out, double progress) {
   }
 }
 
+namespace ae {
+
+// This field is immutable across seeks. Compile it only when the dust graph is used.
+bool metalDustField(Output out) {
+  constexpr std::size_t side = 256;
+  if (out.size() != side * side * 4) return false;
+  @autoreleasepool {
+    struct DustField : Compute {
+      DustField() : Compute(@R"(
+float2 dustGradient(float2 cell, float variant) {
+  float2 z = fract(cell * 1324.518f);
+  z += dot(z, z.yx + 22.541f);
+  float phase = fract((z.x + z.y) * z.y);
+  float2 angles;
+  for (int index = 0; index <= 1; ++index) {
+    float2 seed = fract(cell * (17.266f + index + .40155f * variant));
+    seed += dot(seed, seed.yx + 7.717f) * .7f;
+    angles[index] = fract((seed.x + seed.y + .2615f) * seed.x + phase);
+  }
+  float angle = mix(angles.x, angles.y + .5f, smoothstep(0.f, 1.f, phase * .5f)) * 6.28318f;
+  float radius = mix(.85f, 1.f, smoothstep(0.f, 1.f, fract(phase * .3f * 7.6725f)));
+  return radius * float2(cos(angle), sin(angle));
+}
+
+float dustBand(float2 at, float variant) {
+  float2 base = floor(at);
+  float2 d = fract(at), smooth = smoothstep(0.f, 1.f, d);
+  float2 row;
+  for (int i = 0; i <= 1; ++i) {
+    float2 corner = float2(0, i);
+    float left = dot(dustGradient(base + corner, variant), d - corner);
+    corner.x = 1;
+    float right = dot(dustGradient(base + corner, variant), d - corner);
+    row[i] = mix(left, right, smooth.x);
+  }
+  return mix(row[0], row[1], smooth.y);
+}
+
+kernel void dustField(texture2d<float, access::write> out [[texture(0)]],
+                      constant float4& settings [[buffer(0)]],
+                      uint2 pixel [[thread_position_in_grid]]) {
+  float2 p = (float2(pixel.x, 255 - pixel.y) + .5f) / 256 - 10;
+  float2 value = 0;
+  float weight = 1, norm = 0;
+  for (int octave = 0; octave < 8; ++octave) {
+    float2 at = p * (octave ? settings.x * settings.y : settings.x);
+    float2 sample = float2(dustBand(at, 3.11f), dustBand(at, 10.71f));
+    value += (.5f + sample * .5f) * weight;
+    norm += weight;
+    if (octave > 0) p = (fma(p, settings.w, -.5f) + .5f) * settings.y;
+    weight *= settings.z;
+  }
+  float2 encoded = saturate(value / norm) * 255;
+  float2 high = floor(encoded) / 255, low = fract(encoded);
+  out.write(float4(high.x, low.x, high.y, low.y), pixel);
+}
+)") {}
+      id<MTLComputePipelineState> pipeline = compile(@"dustField");
+    };
+    const DustField gpu;
+    if (!gpu.pipeline || !supportsSharedTextures(gpu.device)) return false;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                  width:side height:side mipmapped:NO];
+    desc.storageMode = MTLStorageModeShared;
+    desc.usage = MTLTextureUsageShaderWrite;
+    auto field = [gpu.device newTextureWithDescriptor:desc];
+    auto cmd = [gpu.queue commandBuffer];
+    auto encoder = [cmd computeCommandEncoder];
+    if (!field || !encoder) return false;
+    // Frequency, octave ratio, persistence and square-pixel aspect.
+    constexpr float settings[] = {7.2f, 100.f * (1.f / 56), .6f, 1.f};
+    [encoder setComputePipelineState:gpu.pipeline];
+    [encoder setTexture:field atIndex:0];
+    [encoder setBytes:settings length:sizeof(settings) atIndex:0];
+    Compute::dispatch(encoder, side, side);
+    if (!Compute::complete(cmd)) return false;
+    [field getBytes:out.data() bytesPerRow:side * 4 fromRegion:MTLRegionMake2D(0, 0, side, side)
+         mipmapLevel:0];
+    return true;
+  }
+}
+
+}  // namespace ae
+
 }  // namespace qcut::transitions
