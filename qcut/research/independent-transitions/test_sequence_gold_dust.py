@@ -42,6 +42,24 @@ class GoldDustTests(MediaFixture):
         red = [int(frames[i, y, x, 0]) for i, y, x in sites]
         np.testing.assert_allclose(red, [175, 159, 212], atol=2)
 
+    def test_matte_edge_between_adjacent_rows(self):
+        self.plate(128)
+        self.render("seq-unit", n=59, width=48, height=48)
+        frames = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(59, 48, 48, 4)
+        # At 40/58 the top edge is just past the centre of row 12 in the expanded card.
+        np.testing.assert_allclose(frames[40, ..., :3].mean((0, 1)), (100, 13, 97), atol=2)
+
+    def test_luma_key_keeps_partial_coverage_at_the_cut(self):
+        self.plate(128)
+        blue = []
+        for red in (139, 140, 141):
+            left = (red, 205, 233, 255)
+            self.render("seq-unit", n=5, width=48, height=36, colors=(left, (0, 20, 200, 255)))
+            frames = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(5, 36, 48, 4)
+            blue.append(frames[2, ..., 2].mean())
+        # The middle swatch straddles the narrow transition of the bright pass.
+        np.testing.assert_allclose(blue, (167, 202, 232), atol=3)
+
     def test_plate_displaces_wipe(self):
         self.plate(0)
         dark = self.pixels()
