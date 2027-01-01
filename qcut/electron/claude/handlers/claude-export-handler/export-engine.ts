@@ -739,12 +739,13 @@ export function collectVideoTransitions({
 
 			const duration =
 				Math.max(1, Math.round(transition.duration * frameRate)) / frameRate;
+			const frames = Math.round(duration * (exportFps ?? frameRate));
 			const needsPortableTiming =
 				isStandardTransitionAlias(transition) &&
 				!supportsTransitionProxyWindow({
 					fromElement: sourceById.get(transition.fromElementId) ?? {},
 					toElement: sourceById.get(transition.toElementId) ?? {},
-					frames: Math.round(duration * (exportFps ?? frameRate)),
+					frames,
 				});
 			const normalized: VideoTransition = {
 				...(needsPortableTiming ? { portableTimingOnly: true } : {}),
@@ -764,6 +765,7 @@ export function collectVideoTransitions({
 								presetId: transition.presetId,
 								packageHash: transition.packageHash,
 								cameraLayout: transition.cameraLayout,
+								frames,
 							}),
 						}),
 				type: transition.type as VideoTransition["type"],
