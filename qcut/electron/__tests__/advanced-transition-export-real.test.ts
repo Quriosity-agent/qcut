@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TRANSITION_PARITY_CASES } from "../../apps/web/src/components/editor/media-panel/views/transitions/transition-parity-ten";
-import { prepareFFmpegFilterComplexScripts } from "../ffmpeg/filter-complex-script";
+import { prepareExportFilterScripts } from "../ffmpeg/filter-complex-script";
 import { buildXfadeTransitionFilter } from "../ffmpeg/transition-filter";
 import { getFFmpegPath } from "../ffmpeg/paths";
 import type { VideoTransition } from "../ffmpeg/types";
@@ -96,7 +96,8 @@ async function renderTransitionWithFilterScript({
 	value: VideoTransition;
 }) {
 	if (!ffmpegPath) throw new Error("FFmpeg unavailable");
-	const prepared = prepareFFmpegFilterComplexScripts({
+	const prepared = await prepareExportFilterScripts({
+		ffmpegPath,
 		args: buildTransitionArgs({ value }),
 		commandLengthThreshold: 1,
 	});
@@ -126,7 +127,8 @@ async function renderTransitionFrames({
 		filterComplexThreads === undefined
 			? []
 			: ["-filter_complex_threads", String(filterComplexThreads)];
-	const prepared = prepareFFmpegFilterComplexScripts({
+	const prepared = await prepareExportFilterScripts({
+		ffmpegPath,
 		args: [
 			"-v",
 			"error",
@@ -216,7 +218,7 @@ describe.skipIf(!ffmpegPath)(
 			expect(result.status, result.stderr).toBe(0);
 		});
 
-		it("renders a transition through filter_complex_script", async () => {
+		it("renders a transition from a filter script on the selected FFmpeg", async () => {
 			const result = await renderTransitionWithFilterScript({
 				value: transition({ type: "motion-blur" }),
 			});
