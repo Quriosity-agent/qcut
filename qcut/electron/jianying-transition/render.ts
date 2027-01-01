@@ -349,7 +349,13 @@ async function splitRawVideo({
 	]);
 }
 
-function planCut(spec: JianyingTimelineTransitionSpec) {
+function planCut({
+	spec,
+	fps,
+}: {
+	spec: JianyingTimelineTransitionSpec;
+	fps?: number;
+}) {
 	const transition = resolveJianyingTransition({ value: spec.presetId });
 	if (!transition)
 		throw new Error(`Unknown Jianying transition: ${spec.presetId}`);
@@ -369,7 +375,14 @@ function planCut(spec: JianyingTimelineTransitionSpec) {
 	return {
 		spec,
 		transition,
-		preset: bindTimelineCamera({ preset, settings: spec }),
+		preset: bindTimelineCamera({
+			preset,
+			settings: spec,
+			frames:
+				fps === undefined
+					? undefined
+					: Math.round((spec.duration ?? transition.defaultDuration) * fps),
+		}),
 	};
 }
 
@@ -503,8 +516,7 @@ export async function renderDesktopTransition({
 	request: JianyingTransitionRenderRequest;
 }): Promise<JianyingTransitionRenderResult> {
 	const { transition, preset } = planCut({
-		presetId: request.presetId,
-		cutTime: 0,
+		spec: { presetId: request.presetId, cutTime: 0 },
 	});
 	if (!preset) return renderJianyingTransition({ request });
 	const result = await renderIndependentTransition({
@@ -695,8 +707,13 @@ export async function renderJianyingTimelineTransitions({
 		throw new Error(`Output already exists: ${outputPath}`);
 	}
 
+	const fps = requirePositiveNumber({
+		value: request.fps ?? 30,
+		label: "FPS",
+		maximum: 240,
+	});
 	const cuts = request.transitions
-		.map(planCut)
+		.map((spec) => planCut({ spec, fps }))
 		.sort((a, b) => a.spec.cutTime - b.spec.cutTime);
 	const native = cuts.filter(({ preset }) => !preset);
 	onProgress({ stage: "inspect", percent: 5, message: "检查转场渲染器" });
@@ -729,11 +746,6 @@ export async function renderJianyingTimelineTransitions({
 			label: "Height",
 			maximum: 16_384,
 		}),
-	});
-	const fps = requirePositiveNumber({
-		value: request.fps ?? 30,
-		label: "FPS",
-		maximum: 240,
 	});
 	const ffmpegPath = getFFmpegPath();
 	if (!native.length && process.platform !== "win32") {
