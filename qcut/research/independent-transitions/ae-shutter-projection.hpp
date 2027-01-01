@@ -13,7 +13,8 @@ struct ShutterProjection {
   std::array<Frame, 6> frames{};
   std::array<float, 16> projection{};
   float dither = 1, border = 0;
-  unsigned taps = 24, composite = 0;
+  unsigned taps = 24;
+  std::uint16_t composite = 0, twoSided = 0;
 
   // The field of view is defined on the canvas. The projection matrix
   // uses the aspect of the rounded intermediate texture.
