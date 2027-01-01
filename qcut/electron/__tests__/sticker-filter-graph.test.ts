@@ -63,6 +63,41 @@ function maximumIfDepth({ expression }: { expression: string }): number {
 }
 
 describe("sticker filter graph", () => {
+	it("bounds animated width, zoom and pulse before evaluating alpha", () => {
+		const { filterSteps } = buildStickerFilterGraph({
+			inputLabel: "1:v",
+			sticker: stickerSource({
+				overrides: {
+					opacity: 0.5,
+					animationInType: "zoom-out",
+					animationInDuration: 0.25,
+					animationLoopType: "pulse",
+					animationLoopIntensity: 1,
+					keyframes: {
+						width: [
+							keyframe({ frame: 0, value: 10 }),
+							keyframe({ frame: 30, value: 25 }),
+						],
+					},
+				},
+			}),
+			labelPrefix: "sticker_0",
+		});
+		const graph = filterSteps.join(";");
+		expect(graph).toContain("pad=w=373:h=138:");
+		expect(graph).toContain("[sticker_0_scale_canvas]format=rgba,geq=");
+	});
+
+	it("skips fixed padding when a scaled sticker feeds the overlay directly", () => {
+		const { filterSteps } = buildStickerFilterGraph({
+			inputLabel: "1:v",
+			sticker: stickerSource({ overrides: { animationLoopType: "pulse" } }),
+			labelPrefix: "sticker_0",
+		});
+		expect(filterSteps.join(";")).toContain("animated_scale");
+		expect(filterSteps.join(";")).not.toContain("scale_canvas");
+	});
+
 	it("keeps static stickers centered after preparation", () => {
 		const graph = buildStickerFilterGraph({
 			inputLabel: "1:v",
