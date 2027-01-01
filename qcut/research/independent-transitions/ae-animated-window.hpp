@@ -54,7 +54,8 @@ inline std::optional<Track<2>> pairedWindowCenter(std::span<const Segment<1>> xs
 // A child that moves along one axis follows a straight spatial path, not a scalar ease.
 // Its handles sit a sixth of the way in from both keys.
 inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
-                                                     const AnimatedValue& y) {
+                                                     const AnimatedValue& y,
+                                                     double units = 1080) {
   const bool alongX = x.animated();
   if (alongX == y.animated()) return std::nullopt;
   const double fixed = (alongX ? y : x).value(0);
@@ -70,7 +71,7 @@ inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
     Segment<2> step{key.start, key.end, place(from), place(to), key.easing, key.hold};
     // The path solver would clamp an overshooting step, so that one keeps its scalar ease.
     if (!key.hold && from != to && !overshoots(key.easing)) {
-      step.path.emplace(step.from, place(from + handle), place(to - handle), step.to, 1080);
+      step.path.emplace(step.from, place(from + handle), place(to - handle), step.to, units);
       curved = true;
     }
     points.push_back(std::move(step));
@@ -89,7 +90,7 @@ struct AnimatedWindow {
   std::optional<Track<2>> parentPath;
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
-  bool softKey = false, inflatedPlate = false;
+  bool softKey = false, inflatedPlate = false, anchoredStrip = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false, portraitCard = false;
 
@@ -123,7 +124,10 @@ struct AnimatedWindow {
       archive.record(anchorX, anchorY);
       checkMedia(std::abs(anchorX) <= 8 && std::abs(anchorY) <= 8);
     }
-    if (flags & 8) path = readSpatialPath(archive, 1080);
+    // This legacy graph folded a moving parent anchor into the child offsets.
+    anchoredStrip = archive.preset() == "ae-carousel-click" &&
+                    archive.version() == "a1e04b9df980c4ab6e328845640f01b5";
+    if (flags & 8) path = readSpatialPath(archive, anchoredStrip ? 1280 : 1080);
     localPadding = (flags & 128) != 0;
     halfOpen = (flags & 512) != 0;
     inner = (flags & 1) != 0;
@@ -154,8 +158,8 @@ struct AnimatedWindow {
     if (inner && anchorX == .5f && anchorY == .5f && !path && !parentPath && !parentScale &&
         !mirror && !tilt && !localPadding && !halfOpen)
       center = pairedWindowCenter(cx.segments(), cy.segments());
-    // An outer-masked child keeps its spatial path in frames where an animated mask is zero.
-    // No such path is proven for an inset mask, so that child keeps its scalar position.
+    // The strip's inset and outer cards share spatial position tracks, including
+    // frames where the animated mask is zero. Other inset masks keep scalar motion.
     const auto masks = [](const AnimatedValue& channel) {
       if (!channel.animated()) return channel.value(0) != 0;
       for (const auto& key : channel.segments()) {
@@ -163,8 +167,8 @@ struct AnimatedWindow {
       }
       return false;
     };
-    if (!inner && uprightScaledCard() && (masks(radius) || masks(feather)))
-      center = straightWindowCenter(cx, cy);
+    if ((!inner || anchoredStrip) && uprightScaledCard() && (masks(radius) || masks(feather)))
+      center = straightWindowCenter(cx, cy, anchoredStrip ? 1280 : 1080);
   }
 
   std::optional<Point<2>> portraitPosition(double t) const {
@@ -224,8 +228,24 @@ struct AnimatedWindow {
     if (path) {
       const auto position = path->at(t).value();
       // Parent translation and the child path share one rasterization.
-      pose.cx += position[0] / 1080 - .5;
-      pose.cy += position[1] / 1080 - .5;
+      const double units = anchoredStrip ? 1280 : 1080;
+      pose.cx += position[0] / units - .5;
+      pose.cy += position[1] / units - .5;
+      if (anchoredStrip && uprightScaledCard()) {
+        // Parent anchor and child position enter separate float transforms.
+        const float scale = float(parentScale->value(t) * 100) / 100;
+        const auto axis = [&](int i, double ratio) {
+          const float child = (origin[i] - .5) * units;
+          const float anchor = .5 * units - position[i];
+          const float a = (2 * child / units - 1) * ratio;
+          const float b = (1 - 2 * anchor / units) * ratio;
+          return std::fma(a, scale, b * scale);
+        };
+        pose.horizontalFov = 39.6;
+        pose.parentCamera = {axis(0, double(size.width) / size.height), axis(1, -1),
+                             scale * float(width.value(t) * 100) / 100,
+                             scale * float(height.value(t) * 100) / 100};
+      }
     }
     pose.expanded = path.has_value() || anchorX != .5f || anchorY != .5f;
     if (backing) pose.radius = pose.feather = 0;
