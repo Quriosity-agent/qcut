@@ -138,6 +138,21 @@ class VideoPhaseTests(unittest.TestCase):
         ]
         self.assertEqual(input_assets(dict(graph=graph), "soft-key", 0), {"flowers.mp4"})
 
+    def test_particle_opacity_shares_matte_decoding_only_on_the_mask_port(self):
+        from import_ae_media import matte_assets
+
+        graph = [
+            dict(id="plate", op="layers", layers=[dict(asset="main.mp4")]),
+            dict(id="dust", op="layers", layers=[dict(asset="dissolve.mp4"), dict(source="A")]),
+            dict(id="key", op="layers", layers=[dict(asset="chroma.mp4")]),
+            dict(id="sprites", op="dust-disperse", inputs=["plate", "dust"]),
+            dict(id="color", op="soft-key", inputs=["key"]),
+            dict(id="inline", op="dust-disperse", inputs=["plate"]),
+        ]
+        self.assertEqual(matte_assets(dict(graph=graph)), {"dissolve.mp4", "chroma.mp4"})
+        self.assertEqual(matte_assets(dict(graph=graph[:3])), set())
+        self.assertEqual(matte_assets({}), set())
+
     def test_only_the_third_wave_input_supplies_displacement_video(self):
         from import_ae_media import wave_maps
 
