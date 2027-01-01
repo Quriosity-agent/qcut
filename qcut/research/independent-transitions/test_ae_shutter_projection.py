@@ -47,6 +47,31 @@ void checkLens() {
 }
 
 #ifdef QCUT_METAL_AE_MOTION
+void checkBackFaceCoverage() {
+  const Sampler size{640, 360};
+  Bytes input(4 * size.width * size.height, 255), out(input.size());
+  ShutterProjection camera;
+  const float distance = camera.setLens(size, size, 39.6f);
+  const float aspect = float(size.width) / size.height, scale = .75f;
+  const float rightX = float(-aspect * scale * std::sqrt(3.) / 2);
+  const float rightZ = aspect * scale / 2;
+  for (auto& p : camera.frames) p = {{rightX,0,rightZ}, {0,scale,0}, {0,0,-distance}};
+  camera.taps = 1;
+  camera.twoSided = 1;
+  assert(camera.metal(size, input, size, out));
+  // Intersect each pixel's ray analytically with the 150-degree card.
+  for (unsigned y = 0; y < size.height; ++y) {
+    for (unsigned x = 0; x < size.width; ++x) {
+      const double dx = (2. * x + 1 - size.width) / size.height;
+      const double dy = 1 - (2. * y + 1) / size.height;
+      const double u = dx / (rightX + dx * rightZ / distance);
+      const double v = dy * (1 - u * rightZ / distance) / scale;
+      const bool inside = std::abs(u) <= 1 && std::abs(v) <= 1;
+      assert(out[4 * (y * size.width + x) + 3] == (inside ? 255 : 0));
+    }
+  }
+}
+
 void checkFrame() {
   const Sampler size{8,5};
   Bytes input(4 * size.width * size.height), back(input), out(input), flipped(input);
@@ -121,6 +146,7 @@ int main() {
 #ifdef QCUT_METAL_AE_MOTION
   if (!MTLCreateSystemDefaultDevice()) return 77;
   checkFrame();
+  checkBackFaceCoverage();
 #endif
 }
 """
