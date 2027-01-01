@@ -298,7 +298,8 @@ void anchoredStrip(bool known) {
     assert(matches(p.parentCamera->x, -.9 * size.width / size.height));
     assert(matches(p.parentCamera->y, 0));
     assert(matches(p.parentCamera->width, .6));
-    assert(matches(p.parentCamera->height, .45));
+    // Normalize the child percentage before multiplying by the parent's scale.
+    assert(p.parentCamera->height == .6f * .75f);
     assert(matches(p.horizontalFov, 39.6));
   }
 }
