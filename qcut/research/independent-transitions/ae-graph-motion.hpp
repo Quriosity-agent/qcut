@@ -6,6 +6,8 @@
 namespace qcut::transitions::ae {
 
 struct MotionBlur {
+  enum class RadialTarget { Texture, Canvas };
+
   Shutter shutter{};
   float zoomAmount = 0;
 
@@ -19,16 +21,18 @@ struct MotionBlur {
   }
 
 #ifdef QCUT_METAL_AE_MOTION
-  bool metal(const Sampler& image, Pixels src, Output out) const;
+  bool metal(const Sampler& image, Pixels src, Output out,
+             RadialTarget target = RadialTarget::Texture) const;
 #endif
 
-  void draw(const Sampler& image, Pixels src, Output out) const {
+  void draw(const Sampler& image, Pixels src, Output out,
+            RadialTarget target = RadialTarget::Texture) const {
     if (!zoomAmount && !shutter.offsets.front() && !shutter.offsets.back()) {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
 #ifdef QCUT_METAL_AE_MOTION
-    if (metal(image, src, out)) return;
+    if (metal(image, src, out, target)) return;
 #endif
     const RasterGrid grid(image);
     if (!zoomAmount) {
@@ -36,7 +40,7 @@ struct MotionBlur {
       return;
     }
     parallelPass(image, out, [&](float x, float y, std::size_t) {
-      const auto uv = grid.seed(std::size_t(x), std::size_t(y), false);
+      const auto uv = grid.seed(std::size_t(x), std::size_t(y), target == RadialTarget::Canvas);
       return zoom(image, src, uv, zoomAmount, .5f);
     });
   }
