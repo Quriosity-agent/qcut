@@ -119,8 +119,12 @@ class Convergence {
                                                    ConvergenceMotion::key(t, 5, 60, .69f, .73f));
     const float high = 255 - low;
     allocate(small, mask_);
-    allocate(small, lower_);
     allocate(small, upper_);
+#ifdef QCUT_METAL_CONVERGENCE
+    if (ConvergenceBlur::metalMasks(image, small, src, {low, high, light, highlight}, key_, mask_,
+                                    upper_)) return;
+#endif
+    allocate(small, lower_);
     sequenceLightPass<2048>(small, lower_, [&](float x, float y, std::size_t) {
       const auto c = sequence::sample(image, src, {x / small.width, y / small.height});
       return Color{luma(c) >= low ? 255.f : 0.f, 0, 0, 0};
@@ -312,12 +316,18 @@ class Convergence {
                                               : std::max(0.f, band.bloom) * (k == 3 ? .6f : .25f);
       const float glow = std::pow(exposure * .5f, 1.f / 2.4f);
       const auto small = scaled(image, .3f);
-      if (glow > 0) halo_.build(image, small, field_, initialHighlight);
+      bool premultiplied = false;
+#ifdef QCUT_METAL_CONVERGENCE
+      if (k > 0 && glow > 0)
+        premultiplied = ConvergenceBlur::metalHalo(image, small, field_, initialHighlight, glow);
+#endif
+      const bool cpuGlow = !premultiplied && glow > 0;
+      if (cpuGlow) halo_.build(image, small, field_, initialHighlight);
       sequenceLightPass<4096>(image, dst, [&](float x, float y, std::size_t i) {
         auto c = readColor(field_, i);
-        if (glow > 0) c = halo_.apply(small, {x / image.width, y / image.height}, c, glow);
+        if (cpuGlow) c = halo_.apply(small, {x / image.width, y / image.height}, c, glow);
         // Glow is written to a cleared target with source-alpha blending, including coverage.
-        if (k > 0) {
+        if (k > 0 && !premultiplied) {
           const float alpha = c[3] / 255;
           for (auto& channel : c) channel = sequence::toByte(channel / 255 * alpha);
         }
