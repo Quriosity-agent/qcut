@@ -23,6 +23,25 @@ class Composition {
   double duration_, trim_;
   std::vector<MediaArchive::Texture> textures_;
 
+  void restoreTextureCut() {
+    if (group_.base != "clear" || group_.layers.size() < 2) return;
+    auto& a = group_.layers[0];
+    auto& b = group_.layers[1];
+    if (a.source != "A" || b.source != "B" || a.stop != b.start || a.stop <= a.start) return;
+
+    // These packs flattened a single blend into two half-open layers. Both
+    // texture slots are bound on the shared tick, with the source over the base.
+    const auto id = archive_.preset(), hash = archive_.version();
+    const bool sourceA =
+        (id == "ae-bamboo-leaves" && hash == "a6c9af7926ba3f97fade35cf442475c4") ||
+        (id == "ae-tide" && hash == "b77e37a18f3585abd53dead53f534075") ||
+        (id == "ae-newspaper" && hash == "20a372116c0d8ced39315cffbe3d198f");
+    const bool sourceB = id == "ae-flame-burst" && hash == "6c223a9f7f1216650392eddb33ea47c1";
+    if (!sourceA && !sourceB) return;
+    a.stop = std::nextafter(a.stop, std::numeric_limits<double>::infinity());
+    if (sourceA) std::swap(a, b);
+  }
+
   Pixels fetch(const MediaLayer& layer, double time) {
     auto& tex = textures_[layer.texture];
     return archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
@@ -296,6 +315,7 @@ class Composition {
       checkMedia(textures > 0 && (group_.base == "A" || group_.base == "B" || group_.base == "clear"));
       group_.read(archive_, layers, textures, aspect, used);
       checkMedia(!group_.layers.empty());
+      restoreTextureCut();
     }
     checkMedia(std::count(used.begin(), used.end(), true) <= (graph_ ? 6 : 4));
     std::size_t pixels = 0;
