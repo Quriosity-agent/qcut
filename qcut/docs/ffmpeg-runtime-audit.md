@@ -8,6 +8,17 @@ Census of every FFmpeg, ffprobe, libav and ffmpeg.wasm dependency in the tracked
 
 Paths are relative to `qcut/` unless they start with `.github`.
 
+## Migration status
+
+The following changes address the baseline risks in sections 4–6.
+
+- The desktop manifest now pins FFmpeg and FFprobe 9.1 for all four targets. Each release job runs `verify:packaged-ffmpeg` on the unpacked output. The macOS job stages both architectures and verifies arm64 after `afterPack` removes the other architecture.
+- Long filter graphs use `-/filter_complex` on the packaged build. Other binaries get a shared version probe only when a graph needs a file. Versions below 7 use `-filter_complex_script`. The five preview and export call sites share this selection.
+- Scene detection, screen recording and scene masks use per-output `-fps_mode`. The health check handles the `n` prefix. Draft migration accepts FFprobe 8 and 9. The CapCut comparison harness uses the pinned version.
+- Real exports exposed another failure in 9.1. A varying frame size can stop `rotate`, `transpose` or `geq`. Animated video and sticker layers now use a transparent canvas before these filters. The pixel test in `electron/__tests__/animated-scale-canvas-real.test.ts` checks the alpha footprint on every frame.
+
+The CLI paths in section 3, container packages and browser WebAssembly runtime retain their independent version choices. The counts below describe source references and possible launch sites. They do not measure how often a particular binary runs.
+
 ## 1. Counts
 
 | Family | Mentions | Launchers | Delegating callers | Test launchers |
@@ -84,7 +95,7 @@ Present, but no launch proven: `@remotion/renderer` (no source imports it), vend
 - **Private fallbacks:** six files wrap the resolver and end at a bare name if its import fails: `clean-audio-runner.ts`, `step-cut.ts`, `cli-handlers-subtitle.ts`, `cli-handlers-translate.ts`, `probe-video.ts` and `claude-media-handler.ts`.
 - **Always on PATH in the product CLI:** `electron/native-pipeline/cli/cli-handlers-media.ts:132` and `cli-handlers-system-doctor.ts:75`. The doctor can therefore report a different FFmpeg from the one exports use.
 
-## 4. Risks for FFmpeg 9.1
+## 4. Risks identified before the upgrade
 
 Items marked † were checked on real binaries by the maintainer, not by this census.
 
@@ -101,9 +112,9 @@ Items marked † were checked on real binaries by the maintainer, not by this ce
 
 The five callers behind item 1 are `electron/ffmpeg-export-handler.ts:400`, `electron/ffmpeg-export-mode15.ts:401` and `:499`, `electron/ffmpeg-export-word-filter.ts:39`, and `electron/ffmpeg/video-frame-preview.ts:474`.
 
-**Release gap:** `verify:packaged-ffmpeg` exists, but `.github/workflows/release.yml` never runs it on any platform. It runs the matching checks for dependencies, RIFE and AICP.
+At the baseline, `.github/workflows/release.yml` ran checks for dependencies, RIFE and AICP but skipped `verify:packaged-ffmpeg`.
 
-## 5. Changes with the most effect
+## 5. Original recommendations
 
 1. Choose the long-graph option from the selected binary's version. One module fixes all five callers.
 2. Replace the three `-vsync` uses with `-fps_mode`.
@@ -113,7 +124,7 @@ The five callers behind item 1 are `electron/ffmpeg-export-handler.ts:400`, `ele
 6. Install the pinned build in the container images.
 7. Treat ffmpeg.wasm as a separate upgrade.
 
-## 6. Regression tests to add
+## 6. Regression test plan
 
 | Area | Test |
 | --- | --- |
