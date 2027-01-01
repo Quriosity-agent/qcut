@@ -164,10 +164,13 @@ bool checkRadialPhase() {
       source[index + 3] = y < size.height / 2 ? 0 : 255;
     }
   }
-  if (!MotionBlur{.zoomAmount = .25f}.metal(size, source, output)) return false;
+  const MotionBlur radial{.zoomAmount = .25f};
+  if (!radial.metal(size, source, output)) return false;
   // At this sample the two interpolation origins straddle the jitter wrap.
   const auto edge = 4 * (72 * size.width + 240);
-  return std::abs(output[edge] - 120) <= 1 && std::abs(output[edge + 3] - 117) <= 1;
+  if (std::abs(output[edge] - 120) > 1 || std::abs(output[edge + 3] - 117) > 1) return false;
+  if (!radial.metal(size, source, output, MotionBlur::RadialTarget::Canvas)) return false;
+  return std::abs(output[edge] - 113) <= 1 && std::abs(output[edge + 3] - 110) <= 1;
 }
 
 int main() {
