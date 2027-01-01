@@ -109,6 +109,23 @@ struct InflateGPU : Compute {
     if (pipeline && supportsSharedTextures(device)) mesh = makeMesh({});
   }
 
+  id<MTLBuffer> meshFor(const WarpUV& texture) const {
+    if (texture.empty()) return mesh;
+    // The host can open multiple archives sequentially at the same address.
+    struct Mesh {
+      WarpUV uv;
+      id<MTLBuffer> buffer;
+    };
+    static thread_local Mesh cached;
+    if (cached.buffer && cached.uv == texture) return cached.buffer;
+    auto next = makeMesh(texture);
+    if (!next) return nil;
+    cached.uv = texture;
+    cached.buffer = next;
+    return next;
+  }
+
+ private:
   id<MTLBuffer> makeMesh(const WarpUV& texture) const {
     const auto& grid = warpGeometry();
     std::vector<MeshVertex> vertices;
@@ -140,7 +157,7 @@ bool metalInflate(const Sampler& image, Pixels src, Output out, float strength,
   @autoreleasepool {
     static const InflateGPU gpu;
     if (!gpu.mesh) return false;
-    auto mesh = texture.empty() ? gpu.mesh : gpu.makeMesh(texture);
+    auto mesh = gpu.meshFor(texture);
     if (!mesh) return false;
     auto input = rgbaSurface(gpu.device, image, MTLTextureUsageShaderRead, src);
     auto result = rgbaSurface(gpu.device, image, MTLTextureUsageRenderTarget);
@@ -217,7 +234,5 @@ bool Twist::metal(Pixels a, Pixels b, Output out, const Projection& p, float sca
     return true;
   }
 }
-bool metalInflate(const Sampler& image, Pixels src, Output out, float strength) {
-  return metalInflate(image, src, out, strength, {});
-}
+
 }  // namespace qcut::transitions::ae
