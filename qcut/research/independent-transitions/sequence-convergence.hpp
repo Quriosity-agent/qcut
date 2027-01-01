@@ -13,6 +13,12 @@
 
 namespace qcut::transitions {
 
+// The delayed graph reads the preceding frame's independently rounded timestamp.
+// Subtracting a frame from the rounded current tick can cross a key boundary.
+inline double convergenceTime(double progress) {
+  return std::round(progress * 1e6) / 1e6;
+}
+
 class Convergence {
   using Texture = ae::MediaArchive::Texture;
   const double step_;
@@ -279,15 +285,15 @@ class Convergence {
     }
   } halo_;
 
-  void composite(const Sampler& image, Pixels src, Output dst, bool incoming, float t) {
+  void composite(const Sampler& image, Pixels src, Output dst, bool incoming, float t,
+                 float controlTick) {
     if (!incoming && t >= 40) {
       std::fill(dst.begin(), dst.end(), 0);
       return;
     }
     const auto bands = ConvergenceMotion::motion(incoming, t);
-    // Only the outgoing script graph runs one update behind the renderer.
     const bool initial = !incoming && t <= 60 * step_ + .0001;
-    const float controls = incoming ? t : initial ? 56.5743f : t - 60 * step_;
+    const float controls = initial ? 56.5743f : controlTick;
     const auto delayed = ConvergenceMotion::motion(incoming, controls);
 
     const float base =
@@ -368,7 +374,7 @@ class Convergence {
   }
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& sparks, Pixels a, Pixels b,
               Output out, double progress) {
-    const double p = std::round(progress * 1e6) / 1e6;
+    const double p = convergenceTime(progress);
     const float t = 60 * p;
     const int frame = std::clamp(int(t), 0, 59);
     const auto flecks = archive.fetch(sparks, frame);
@@ -378,15 +384,14 @@ class Convergence {
     for (auto& tex : flow_) archive.fetch(tex, flowFrame);
     for (auto* pixels : {&input_, &previous_, &next_, &field_, &noise_, &key_})
       pixels->resize(out.size());
-    // Round the two timestamps independently. One microsecond changes the outgoing noise field.
     const double prev = std::max(0., progress - step_);
     const float noiseA = ConvergenceMotion::ramp(p * 55, 0, 54, {.278159959, 0, .66666667, 1}, .5, .88);
     const float noiseB = ConvergenceMotion::ramp(p * 59, 0, 54, {.33333333, 0, .721836398, 1}, .88, .5);
     auto seed = [](double u) { return float(std::fmod(std::round(u * 1e6) * .001, 100.)); };
     if (t < 40) grainField(image, a, prev > 1e-6 ? seed(prev) : 42.905f, noiseA);
-    composite(image, a, previous_, false, t);
+    composite(image, a, previous_, false, t, 60 * convergenceTime(prev));
     grainField(image, b, seed(p), noiseB);
-    composite(image, b, next_, true, t);
+    composite(image, b, next_, true, t, t);
     // The backdrop occupies ticks 23–60 of the 89-tick outgoing composition.
     const double tick = p * 89;
     const float fill = ConvergenceMotion::ramp(tick, 23, 60, {.265284189, .311010132, .304712857, 1});
