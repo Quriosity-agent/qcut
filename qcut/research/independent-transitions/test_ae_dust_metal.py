@@ -1,0 +1,72 @@
+"""Verify the packed displacement field before particle interpolation."""
+
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent
+PROBE = r"""
+#include "ae-dust.hpp"
+#include "ae-metal.hpp"
+#include <cassert>
+
+using namespace qcut::transitions;
+using namespace qcut::transitions::ae;
+using Frame = std::vector<std::uint8_t>;
+
+int main() {
+  if (!supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
+  constexpr int side = Dust::Noise::side;
+  Frame shortBuffer(side * side * 4 - 1);
+  assert(!metalDustField(shortBuffer));
+
+  Frame direct(side * side * 4);
+  assert(metalDustField(direct));
+  const Dust::Noise routed;
+  assert(routed.data == direct);
+
+  // Packed (n, 255) and (n + 1, 0) decode to the same displacement
+  // at a texel center, yet give different filtered values along a moving edge.
+  const auto carry = [&](int x, int y, int axis, int high, int low) {
+    const int i = 4 * (y * side + x) + 2 * axis;
+    assert(direct[i] == high && direct[i + 1] == low);
+  };
+  carry(4, 156, 1, 116, 0);
+  carry(247, 249, 0, 116, 255);
+
+  Frame cpu(direct.size());
+  Turbulence{1, 0, 1, 1, false, 8}.displacement(routed.plane, cpu, Dust::gradient, true);
+  for (std::size_t i = 0; i < direct.size(); i += 2) {
+    const int delta = (direct[i] - cpu[i]) * 255 + direct[i + 1] - cpu[i + 1];
+    assert(std::abs(delta) <= 1);
+  }
+}
+"""
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+class DustMetalTests(unittest.TestCase):
+    def test_noise_carries_and_cpu_decode(self):
+        compiler = shlex.split(os.environ.get("CXX") or "c++")
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "dust-metal"
+            subprocess.run([
+                *compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
+                "-I", ROOT, "-DQCUT_METAL_PARTICLES", "-fobjc-arc",
+                "-framework", "Metal", "-framework", "Foundation",
+                ROOT / "particle-metal.mm", "-fno-access-control",
+                "-x", "objective-c++", "-", "-o", binary,
+            ], input=PROBE, text=True, check=True, timeout=90)
+            result = subprocess.run([binary], timeout=30)
+            if result.returncode == 77:
+                self.skipTest("Shared Metal textures unavailable")
+            result.check_returncode()
+
+
+if __name__ == "__main__":
+    unittest.main()
