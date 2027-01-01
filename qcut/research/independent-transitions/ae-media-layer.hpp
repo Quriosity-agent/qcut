@@ -39,6 +39,11 @@ struct MediaLayer {
   int stretch, mirror;
   std::array<double, 3> times{}, zoom{};
 
+  bool frameOverlay() const {
+    return crop == "frame" && source == "image" && blend == BlendMode::Normal &&
+           filter.kind == LayerFilter::Kind::None && postScale == 1 && unmultUpper == 0;
+  }
+
   static MediaLayer parse(MediaArchive& archive, int textures) {
     MediaLayer p{};
     archive.record(p.source, p.matte, p.texture, p.crop, p.scale, p.start, p.stop,
@@ -174,7 +179,8 @@ struct LayerMapping {
   int rotation = 0;
   bool mirror, repeat, split, clamp = false;
   float sourceX = .5f, sourceY = .5f, offsetX = 0;
-  float cosine = 1, rotateX = 0, rotateY = 0, saturation = 0;
+  float cosine = 1, sine = 0, rotateX = 0, rotateY = 0, saturation = 0;
+  float padX = 0, padY = 0;
 
   LayerMapping(const MediaLayer& layer, const Sampler& output, const Sampler& texture, double at) {
     const float aspect = float(output.width) / output.height;
@@ -203,8 +209,9 @@ struct LayerMapping {
       scale *= layer.motion->scale.at(at);
       const float r = layer.motion->angle.at(at) * radians;
       cosine = std::cos(r);
-      rotateX = std::sin(r) / aspect;
-      rotateY = -std::sin(r) * aspect;
+      sine = std::sin(r);
+      rotateX = sine / aspect;
+      rotateY = -sine * aspect;
       saturation = layer.motion->saturation.at(at);
       offsetX = layer.motion->offsetX.at(at);
     }
@@ -220,6 +227,10 @@ struct LayerMapping {
     if (layer.crop == "frame") {
       sx = 1 / (scale * layer.motion->width);
       sy = 1 / (scale * layer.motion->height);
+      // The two triangles expand by 1e-5 camera units over a span of ten tiles.
+      constexpr float pad = 1e-5f / 20;
+      padX = pad * sx / aspect;
+      padY = pad * sy;
     }
     if (layer.crop == "canvas") {
       // Canvas coordinates use the composition height on both axes.
@@ -253,6 +264,13 @@ struct LayerMapping {
     const float x = u - .5f + dx, y = v - .5f + dy;
     u = sourceX + (cosine * x + rotateX * y) * sx;
     v = sourceY + (cosine * y + rotateY * x) * sy;
+    if (padX != 0) {
+      // Invert the expansion about the vertex opposite the shared diagonal.
+      const float anchor = u <= v ? -4.5f : 5.5f;
+      const float a = u - anchor, b = v + anchor - 1;
+      u -= padX * (cosine * a + sine * b);
+      v -= padY * (cosine * b - sine * a);
+    }
     UV uv{u, v};
     if (rotation == 90) uv = {v, 1 - u};
     if (rotation == 180) uv = {1 - u, 1 - v};
