@@ -11,6 +11,7 @@ TRIANGLES = 3178
 POSES = 83
 ROWS_PER_POSE = 10
 LOOKUP_HEIGHT = POSES * ROWS_PER_POSE
+BASIS_EPSILON = 1e-6
 
 
 def _addresses(package):
@@ -45,7 +46,7 @@ def normal_texture(package):
 
 def _unit(vectors):
     length = np.linalg.norm(vectors, axis=1, keepdims=True)
-    if np.any(length < 1e-6):
+    if np.any(length < BASIS_EPSILON):
         raise ValueError("Degenerate peel basis")
     return vectors / length
 
@@ -53,6 +54,16 @@ def _unit(vectors):
 def _rotate(vectors, rotation):
     axis = rotation[:, :3]
     return _unit(vectors + 2 * np.cross(axis, np.cross(axis, vectors) + vectors * rotation[:, 3:]))
+
+
+def _tangents(normals, up, rotation):
+    basis = np.cross(normals, up)
+    parallel = np.linalg.norm(basis, axis=1) < BASIS_EPSILON
+    if parallel.any():
+        # At either Y pole the Z axis supplies a well-defined reference.
+        forward = np.array([0, 0, 1], dtype=normals.dtype)
+        basis[parallel] = np.cross(normals[parallel], forward)
+    return _rotate(_unit(basis), rotation)
 
 
 def peel_frames(package, *, material=False):
@@ -81,7 +92,7 @@ def peel_frames(package, *, material=False):
         parts = [points, normals, color[y, x, :2]]
         if material:
             # The rotation also applies to the tangent built from the displaced normal.
-            parts.append(_rotate(_unit(np.cross(normals, up)), q))
+            parts.append(_tangents(normals, up, q))
         pose = np.hstack(parts).astype("<f4")
         if not np.isfinite(pose).all() or np.any(np.abs(pose) >= 4):
             raise ValueError("Out-of-range peel vertex")
