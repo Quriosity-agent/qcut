@@ -49,7 +49,7 @@ def _sample(plane, axis):
     return left + (plane[:, hi] - left) * weight
 
 
-def _wave_luma_axes(width: int, height: int):
+def _video_axes(width: int, height: int, *, chroma=False, wave=False):
     # The video texture uses a padded row pitch. Rounding the normalized
     # varying before scaling to that pitch can change the 1/256 texel weight.
     def round_even(value, bits):
@@ -67,21 +67,37 @@ def _wave_luma_axes(width: int, height: int):
     slope = round_even(round_even(1. / (width * height), 28), 25) * height
     delta = (x - tile + .5) * np.float32(rounded(slope))
     stride = (width + 63) // 64 * 64
+    extent = width // 2 if chroma else width
+    if chroma:
+        stride //= 2
 
     def axis(origin):
         value = np.float32(origin) + delta
         uv = value.astype(np.float32)
         uv = np.where(uv > value, np.nextafter(uv, np.float32(0)), uv)
-        texel = uv * np.float32((width - 1) / stride) * stride
-        return _axis(np.floor(texel * 256 + .5) / 256 - .5, width)
+        texel = uv * np.float32((extent - 1) / stride) * stride
+        return _axis(np.floor(texel * 256 + .5) / 256 - .5, extent)
 
     forward = axis(rounded(tile * slope))
-    # The right triangle subtracts its truncated 27-bit edge from one.
-    fraction, exponent = np.frexp((width - tile) * slope)
-    distance = np.ldexp(np.trunc(np.ldexp(fraction, 27)), exponent - 27)
+    distance = rounded((width - tile) * slope)
+    if wave or stride != extent:
+        # Padded surfaces and the wave pass truncate the right triangle before subtraction.
+        fraction, exponent = np.frexp((width - tile) * slope)
+        distance = np.ldexp(np.trunc(np.ldexp(fraction, 27)), exponent - 27)
     reverse = axis(1 - distance)
     different = np.flatnonzero(np.logical_or.reduce([a != b for a, b in zip(forward, reverse)]))
     return forward, tuple(a[different] for a in reverse), different
+
+
+def _wave_luma_axes(width: int, height: int):
+    return _video_axes(width, height, wave=True)
+
+
+def _unorm8(values):
+    levels = values.astype(np.float64)
+    levels *= 255
+    np.rint(levels, out=levels)
+    return levels.clip(0, 255, out=levels)
 
 
 def _wave_green(luma, u, v):
@@ -91,13 +107,10 @@ def _wave_green(luma, u, v):
     green = (luma / 255 - 16 / 255) * 1.164
     green -= 0.392 * ((u + 127.5) / 255 - 0.5)
     green -= 0.813 * ((v + 127.5) / 255 - 0.5)
-    levels = green.astype(np.float64)
-    levels *= 255
-    np.rint(levels, out=levels)
-    return levels.clip(0, 255, out=levels)
+    return _unorm8(green)
 
 
-def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, wave_map=False):
+def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, wave_map=False, soft_key=False):
     if type(packed) is not bool and packed != "full-width":
         raise ValueError("Unknown packed video sampling mode")
     w = width // 2 if packed else width
@@ -109,14 +122,18 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, w
     # Legacy plates lose one per half. Chroma uses the same phase in its own texels.
     color_phase = .5 * (1 + u) if packed == "full-width" else u
     alpha_phase = .5 * u if packed == "full-width" else u
-    wave_luma = wave_map and not packed
-    if wave_luma:
-        y_axis, reverse_axis, columns = _wave_luma_axes(width, height)
-        second_triangle = (np.arange(height)[:, None] + .5) * width >= (width - columns - .5) * height
+
+    def triangle(columns):
+        return (np.arange(height)[:, None] + .5) * width >= (width - columns - .5) * height
+
+    soft_key = soft_key and not packed
+    precise_luma = (wave_map or soft_key) and not packed
+    if precise_luma:
+        y_axis, reverse_axis, columns = _video_axes(width, height, wave=not soft_key)
+        second_triangle = triangle(columns)
     else:
         y_axis = _axis(x + offset - color_phase, width)
     alpha_axis = _axis(x - alpha_phase, width)
-    uv_x = _axis((x + offset) / 2 - 0.25 - color_phase, width // 2)
     alpha_uv_x = _axis(x / 2 - 0.25 - alpha_phase, width // 2)
     uv_y = _axis(np.arange(height) / 2 - 0.25, height // 2)
 
@@ -124,26 +141,42 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, w
         # The texture unit retains four fractional bits after bilinear filtering.
         return np.floor(values * 16 + .5) / 16
 
+    if soft_key:
+        uv_x, uv_reverse, uv_columns = _video_axes(width, height, chroma=True)
+        uv_triangle = triangle(uv_columns)
+    else:
+        uv_x = _axis((x + offset) / 2 - 0.25 - color_phase, width // 2)
+
     def chroma(plane, axis):
-        return filtered(_sample(_sample(plane, axis).T, uv_y).T) - 127.5
+        values = _sample(_sample(plane, axis).T, uv_y).T
+        if soft_key and uv_columns.size:
+            reverse = _sample(_sample(plane, uv_reverse).T, uv_y).T
+            values[:, uv_columns] = np.where(uv_triangle, reverse, values[:, uv_columns])
+        return filtered(values) - 127.5
 
     def decode(data):
         pixels = width * height
         luma = np.frombuffer(data, np.uint8, pixels).reshape(height, width)
         planes = np.frombuffer(data, np.uint8, offset=pixels).reshape(2, height // 2, width // 2)
         sample = _sample(luma, y_axis)
-        if wave_luma and columns.size:
+        if precise_luma and columns.size:
             sample[:, columns] = np.where(second_triangle, _sample(luma, reverse_axis), sample[:, columns])
         sample = filtered(sample)
         y = (sample - 16) * 1.164
         u, v = (chroma(plane, uv_x) for plane in planes)
         out = np.empty((height, w, 4), dtype=np.uint8)
-        out[:, :, 0] = np.rint(y + 1.596 * v).clip(0, 255)
-        if wave_luma:
+        if soft_key:
+            # A byte-scale conversion can cross the Sobel threshold after unmult.
+            luma_unit = (sample / 255 - 16 / 255) * 1.164
+            out[:, :, 0] = _unorm8(luma_unit + 1.596 * ((v + 127.5) / 255 - .5))
+            out[:, :, 2] = _unorm8(luma_unit + 2.017 * ((u + 127.5) / 255 - .5))
+        else:
+            out[:, :, 0] = np.rint(y + 1.596 * v).clip(0, 255)
+            out[:, :, 2] = np.rint(y + 2.017 * u).clip(0, 255)
+        if precise_luma:
             out[:, :, 1] = _wave_green(sample, u, v)
         else:
             out[:, :, 1] = np.rint(y - 0.392 * u - 0.813 * v).clip(0, 255)
-        out[:, :, 2] = np.rint(y + 2.017 * u).clip(0, 255)
         if packed:
             alpha = (filtered(_sample(luma, alpha_axis)) - 16) * 1.164
             av = chroma(planes[1], alpha_uv_x)
@@ -162,11 +195,11 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, w
 
 
 def decode_video(
-    path: Path, packed: bool | Literal["full-width"], *, wave_map=False,
+    path: Path, packed: bool | Literal["full-width"], *, wave_map=False, soft_key=False,
 ) -> Iterator[np.ndarray]:
     path = path.resolve(strict=True)
     width, height = _dimensions(path)
-    decode = _decoder(width, height, packed, wave_map=wave_map)
+    decode = _decoder(width, height, packed, wave_map=wave_map, soft_key=soft_key)
     stride = width * height * 3 // 2
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
