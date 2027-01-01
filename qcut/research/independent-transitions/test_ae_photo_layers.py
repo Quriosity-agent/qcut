@@ -137,6 +137,19 @@ class PhotoLayerTests(MediaFixture):
             pixels = self.render_frames(sample, sample, n=5)
             self.assertTrue(np.all(pixels[:, :, :, 3] == 255))
 
+    def test_inflation_preserves_the_asymmetric_inset_on_a_wide_strip(self):
+        plate = np.zeros((32, 1080, 4), np.uint8)
+        plate[:, 1::2, 0] = 255
+        plate[..., 3] = 255
+        self.recipe["graph"] = [dict(id="puff", op="inflate", inputs=["B"], amount=1)]
+        self.build()
+        curved = self.render_frames(plate, plate, n=5)[2]
+        # The alternating red columns expose UV drift at both long edges.
+        np.testing.assert_array_equal(curved[[0, -1], ::216, 0], [
+            [158, 54, 7, 50, 93], [160, 53, 24, 50, 118],
+        ])
+        self.assertTrue(np.all(curved[..., 3] == 255))
+
     def test_inflation_and_color_dodge(self):
         cut = dict(id="cut", op="window", pose=dict(width=.25))
         puff = dict(id="puff", op="inflate", inputs=["cut"], amount=1)
