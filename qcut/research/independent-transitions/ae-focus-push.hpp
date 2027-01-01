@@ -23,6 +23,10 @@ class FocusPush {
     return curve.sample((t - start) / (end - start));
   }
 
+  void canvasZoom(Pixels source, Output out, float amount) const {
+    MotionBlur{.zoomAmount = amount}.draw(image_, source, out, MotionBlur::RadialTarget::Canvas);
+  }
+
   void speed(Pixels a, Pixels b, Output out, double t) {
     constexpr Easing linear{.166666667, .166666667, .833333333, .833333333};
     const double attack = fraction(t, .166667, .333333, linear);
@@ -37,7 +41,7 @@ class FocusPush {
     first_.resize(out.size());
     second_.resize(out.size());
     if (attack < 1) {
-      MotionBlur{{}, float(.15 * (1 - attack))}.draw(image_, a, first_);
+      canvasZoom(a, first_, float(.15 * (1 - attack)));
       a = first_;
     }
     parallelPass(image_, second_, [&](float x, float y, std::size_t) {
@@ -50,8 +54,8 @@ class FocusPush {
     });
     const float zoom = t < 1 ? 0.f : float(.15 * (1 - release));
     const double intensity = 50 * (fraction(t, .9, 1, linear) - fraction(t, 1, 1.1, linear));
-    if (intensity == 0) return MotionBlur{{}, zoom}.draw(image_, second_, out);
-    MotionBlur{{}, zoom}.draw(image_, second_, first_);
+    if (intensity == 0) return canvasZoom(second_, out, zoom);
+    canvasZoom(second_, first_, zoom);
     pass_.render(image_, first_, first_, out, {false, false, 1, intensity, 0, 1});
   }
 
@@ -63,9 +67,10 @@ class FocusPush {
     first_.resize(out.size());
     second_.resize(out.size());
     if (mix == 1) return glow_.add(image_, b, out, float(fade));
-    MotionBlur{{}, float(1.25 * mix)}.draw(image_, a, first_);
+    canvasZoom(a, first_, float(1.25 * mix));
     glow_.add(image_, first_, second_, float(1 - mix));
     glow_.add(image_, b, first_, float(fade));
+    // The incoming radial pass samples the intermediate glow texture.
     MotionBlur{{}, float(1.25 * (pull - 1))}.draw(image_, first_, out);
     parallelPass(image_, out, [&](float, float, std::size_t i) {
       return normal(readColor(out, i), readColor(second_, i), float(1 - mix));
@@ -84,8 +89,9 @@ class FocusPush {
     if (copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double tick = std::round(progress * 1'000'000) / 1'000'000;
-    if (expose_) return exposure(a, b, out, (1.3 - .00001) * tick);
-    speed(a, b, out, .166667 + (1.8 - .166667 - .00001) * tick);
+    if (expose_) return exposure(a, b, out, 1.3 * tick);
+    constexpr double start = 1. / 6;
+    speed(a, b, out, start + (1.8 - start) * tick);
   }
 };
 
