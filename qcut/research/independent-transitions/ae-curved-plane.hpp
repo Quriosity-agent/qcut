@@ -28,27 +28,41 @@ struct CurvedPlane {
     std::vector<UV> columns(image.width);
     for (std::size_t i = 0; i < image.width; ++i) {
       const float x = (i + .5f) * 2 / image.width - 1;
-      const float u = std::asin(x / radius) / angle;
-      // Rationalize the sagitta so tiny bends do not subtract two large radii.
-      const float y = (1 - x * x) / (std::sqrt(radius * radius - x * x) + center);
-      columns[i] = {.5f + u * .5f, std::copysign(y * .5f, bend)};
+      // Interpolate the projected chords of the 101-column plane.
+      constexpr float segments = 101;
+      const float column = (.5f + .5f * std::asin(x / radius) / angle) * segments;
+      const float left = std::clamp(std::floor(column), 0.f, segments - 1);
+      const auto project = [&](float j) {
+        return std::sin((2 * j / segments - 1) * angle) * radius;
+      };
+      const auto sagitta = [&](float u) {
+        // At full bend the two endpoints have both zero rise and zero divisor.
+        const float rise = std::max(0.f, 1 - u * u);
+        return rise > 0 ? rise / (std::sqrt(radius * radius - u * u) + center) : 0.f;
+      };
+      const float a = project(left), b = project(left + 1);
+      const float t = (x - a) / (b - a);
+      const float y = std::lerp(sagitta(a), sagitta(b), t);
+      columns[i] = {(left + t) / segments, std::copysign(y * .5f, bend)};
     }
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       const auto col = columns[std::size_t(x)];
       const UV uv{col.u, y / image.height + col.v};
-      return uv.inside() ? texture(image, source, uv) : Color{};
+      if (!uv.inside()) return Color{};
+      const auto inset = [](float t) { return .5f + (t - .5f) * .9998f; };
+      return samplePlate(image, source, {inset(uv.u), inset(uv.v)});
     });
   }
 
   void bulge(const Sampler& image, Pixels source, Output out, float height) const {
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       const float u = x / image.width - .5f, v = y / image.height - .5f;
-      const float r = std::sqrt(u * u + v * v) / radius;
-      const float t = std::sqrt(std::max(0.f, 1 - r));
-      // Fit the radial displacement of a coordinate ramp, with no displacement outside.
-      const float falloff = t * (1 + r * (-.32914f + r * (-.04956f + r * .03678f)));
-      const float scale = 1 - 2 * height * falloff;
-      return texture(image, source, {.5f + u * scale, .5f + v * scale});
+      const float distance = std::sqrt(u * u + v * v);
+      const float depth = std::max(0.f, 1 - distance / radius);
+      // The unpinned lens retains a small displacement beyond the radius.
+      const float falloff = std::sqrt(.001f + depth * smoothStep(-.001f, .001f, depth));
+      const float scale = 1 - height * (2 - distance) * falloff;
+      return samplePlate(image, source, {.5f + u * scale, .5f + v * scale});
     });
   }
 
@@ -71,7 +85,7 @@ struct CurvedPlane {
       std::copy(source.begin(), source.end(), out.begin());
       return;
     }
-    auto kernel = GaussianBlur::matte(image, intensity, .5f);
+    auto kernel = GaussianBlur::matte(image, intensity, .5f, GaussianBlur::MatteEdges::Discard);
     const auto bytes = kernel.size.width * kernel.size.height * 4;
     scratch.resize(2 * bytes);
     kernel.filter(image, source, out, Output(scratch).first(bytes), Output(scratch).last(bytes),
