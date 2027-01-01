@@ -1,17 +1,16 @@
 ---
-version: "2027.01.01.1"
+version: "2027.01.01.2"
 date: "2027-01-01"
 channel: "stable"
 ---
 
-# QCut v2027.01.01.1
+# QCut v2027.01.01.2
 
 ### Improved
 
-- Keep a recorded camera layout and its timing when you move a transition between the timeline, preview and export. The CLI can replay the same camera moves. (#587)
-- Check that a recorded flash effect fits the chosen duration and frame rate before applying or exporting it. If the recording does not fit, the editor keeps the original cut and undo history. (#587)
+- QCut for macOS, Windows and Linux now ships with FFmpeg and FFprobe 9.1 for media inspection and export. (#589)
 
 ### Fixed
 
-- Reduced bright edge artifacts on rotating panels, particle dissolves and animated masks. Corrected the timing of several camera moves and refreshed cached previews when their source files change. (#587)
-- Included the leg adjustment data required by the CLI container build. (#586)
+- Keep the full video and audio duration when exporting timelines with images or stickers. (#589)
+- Keep animated clips and stickers visible while scaling or rotating them, and support longer filter graphs in complex exports. (#589)
