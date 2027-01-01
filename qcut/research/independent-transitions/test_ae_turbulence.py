@@ -20,6 +20,21 @@ float position(const Axis& axis, int index) {
   return axis.coordinates.at(sample.index) + sample.fraction;
 }
 
+void test_normalized_mirror() {
+  using Field = ae::Turbulence;
+  const Sampler frame(1920, 1080);
+  const auto uv = ae::RasterGrid(frame).seed(100, 843, false);
+  const float amount = .27f * 3 * 1080;
+  // The authored half-period shift rounds across a 1/256 texel boundary.
+  const float u = Field::mirrorDisplacement(uv.u, 110.25f, 44.125f, amount / 1920);
+  const float v = Field::mirrorDisplacement(uv.v, 122.5f, 106.0625f, amount / 1080);
+  assert(ae::plateCoordinate(u, 1920) == 41.91796875f);
+  assert(1080 - ae::plateCoordinate(v, 1080) == 859.2265625f);
+  assert(Field::mirrorDisplacement(.25f, 0, 0, 1) == .25f);
+  assert(Field::mirrorDisplacement(.75f, 255, 0, 1) == .75f);
+  assert(Field::mirrorDisplacement(.25f, 255, 0, 4) == .25f);
+}
+
 void test_texel_tie() {
   const Sampler frame(76, 16), field(19, 4);
   std::vector<std::uint8_t> source(frame.width * frame.height * 4);
@@ -88,6 +103,7 @@ int main() {
   test_particle_frequency_order();
   test_unsigned_octaves();
   test_texel_tie();
+  test_normalized_mirror();
   // Both axes use the same centered transform on an exact square grid.
   const Axis x(256, 720, 3.5f, 9, false, 1);
   const Axis y(256, 720, 3.5f, 9, true, 1);
