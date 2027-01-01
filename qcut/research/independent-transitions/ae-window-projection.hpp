@@ -64,11 +64,13 @@ class PanelRenderer {
   std::shared_ptr<Textures> textures_;
 
   template <class Layer>
-  bool compose(const Sampler&, Pixels, Pixels, Output, std::span<const Layer>, bool over = false);
+  bool compose(const Sampler&, Pixels, Pixels, Output, std::span<const Layer>,
+               bool over = false, bool bottomUp = false);
 
  public:
   bool renderOver(const Sampler&, Pixels, Output, ScreenPanel);
-  bool renderScreens(const Sampler&, Pixels, Pixels, Output, std::span<const ScreenPanel>);
+  bool renderScreens(const Sampler&, Pixels, Pixels, Output, std::span<const ScreenPanel>,
+                     bool bottomUp = false);
   bool render(const Sampler&, Pixels, Pixels, Output, std::span<const OrbitPanel>);
 };
 #endif
