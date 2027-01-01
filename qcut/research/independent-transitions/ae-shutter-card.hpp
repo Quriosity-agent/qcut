@@ -10,6 +10,7 @@ namespace qcut::transitions::ae {
 class ShutterCard {
   struct Plane {
     CardProjection projection;
+    panel::Vector center;
     float cx, cy, sx, sy, scale;
 
     UV at(float x, float y) const {
@@ -21,7 +22,8 @@ class ShutterCard {
 
   std::optional<Track<2>> path_;
   AnimatedValue scale_, pitch_, yaw_, roll_, intensity_, quality_, radius_;
-  float dither_, fps_, fov_;
+  float dither_, fps_;
+  double fov_;
   int samples_;
 
   static Pixels rounded(const Sampler& size, Pixels src, std::vector<std::uint8_t>& crop,
@@ -44,24 +46,35 @@ class ShutterCard {
   }
 
   // Six poses extrapolate the last frame's motion independently of playback direction.
-  std::array<Plane, 6> poses(const Sampler& low, double time, float gain) const {
+  std::array<Plane, 6> poses(const Sampler& low, double time, double gain, float distance) const {
     const float w = low.width, h = low.height;
     const double previous = time - 1. / fps_;
     const auto p0 = path_->at(previous).value(), p1 = path_->at(time).value();
-    const float focal = .5f * w / std::tan(fov_ * radians * .5f);
+    const double aspect = double(low.width) / low.height;
     const auto pose = [&](int j) {
-      const float t = gain * j / 5;
-      const auto extrapolate = [&](const AnimatedValue& value) {
-        const float current = value.at(time);
-        return current + t * (current - value.at(previous));
+      const double offset = gain * (j / 5.);
+      const auto blend = [=](float before, float now) {
+        // Two independently scaled float vectors are added. FMA can move a
+        // shutter tap across the outermost pixel of the card.
+        const volatile float past = before * float(-offset);
+        const volatile float present = now * float(1 + offset);
+        return past + present;
       };
-      const float a = extrapolate(roll_) * radians;
-      const float s = std::max(1e-5f, extrapolate(scale_));
-      const float cx = p1[0] - .5 + t * (p1[0] - p0[0]);
-      const float cy = .5 - p1[1] - t * (p1[1] - p0[1]);
-      return Plane{CardProjection(std::cos(a), std::sin(a), extrapolate(yaw_) * radians,
-                                  extrapolate(pitch_) * radians, focal),
-                   w * cx, h * cy, 1 / (s * w), 1 / (s * h), s};
+      const auto extrapolate = [&](const AnimatedValue& value) {
+        return blend(value.at(previous), value.at(time));
+      };
+      const auto axes = panel::Rotation3D::euler(extrapolate(pitch_), -extrapolate(yaw_),
+                                                  -extrapolate(roll_));
+      const float scale = std::max(1e-5f, extrapolate(scale_));
+      const panel::Vector position{float((blend(p0[0], p1[0]) - .5) * 2 * aspect),
+                                   2 * blend(p0[1], p1[1]) - 1, -distance};
+      // Even the fixed pivot passes through the float shutter weights.
+      const float pivot = 1 - 2 * blend(.5f, .5f);
+      const auto center = (axes.x * scale) * (pivot * float(aspect)) +
+                          (axes.y * scale) * pivot + position;
+      return Plane{CardProjection(axes, -.5f * h * center.z), center,
+                   center.x * h * .5f, -center.y * h * .5f,
+                   1 / (scale * w), 1 / (scale * h), scale};
     };
     return {pose(0), pose(1), pose(2), pose(3), pose(4), pose(5)};
   }
@@ -81,10 +94,13 @@ class ShutterCard {
 
   void draw(const Sampler& image, Pixels src, Output dst, double time,
             std::vector<std::uint8_t>& crop, std::vector<std::uint8_t>& scratch) const {
-    const float q = quality_.at(time), gain = intensity_.at(time);
+    const float q = quality_.at(time);
+    const double gain = intensity_.value(time);
     // Projection uses the aspect ratio after truncating both render target dimensions.
     const Sampler low(std::max(1, int(q * image.width)), std::max(1, int(q * image.height)));
-    const auto planes = poses(low, time, gain);
+    const double aspect = double(low.width) / low.height;
+    const double distance = aspect / std::tan(fov_ * std::numbers::pi / 360);
+    const auto planes = poses(low, time, gain, float(distance));
     const int count = std::abs(gain) < .001f ? 1 : samples_;
     src = rounded(image, src, crop, image.width * radius_.at(time));
     scratch.resize(low.width * low.height * 4);
@@ -98,13 +114,15 @@ class ShutterCard {
     shutter.taps = count;
     shutter.dither = dither_;
     shutter.twoSided = 1;
-    const float distance = shutter.setLens(low, low, fov_);
-    const float aspect = float(low.width) / low.height;
+    const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+    const float angle = fovy / 360 * std::numbers::pi_v<float>;
+    shutter.projection = inversePanelProjection(std::cos(angle) / std::sin(angle), float(aspect));
     for (std::size_t i = 0; i < planes.size(); ++i) {
       const auto& pose = planes[i];
       auto& frame = shutter.frames[i];
-      pose.projection.cameraAxes(pose.scale * aspect, pose.scale, frame.right, frame.up);
-      frame.center = {2 * pose.cx / low.height, -2 * pose.cy / low.height, -distance, 1};
+      pose.projection.cameraAxes(pose.scale, pose.scale, frame.right, frame.up);
+      for (float& component : frame.right) component *= float(aspect);
+      frame.center = {pose.center.x, pose.center.y, pose.center.z, 1};
     }
     if (shutter.metal(image, src, low, scratch)) return expand();
 #endif
