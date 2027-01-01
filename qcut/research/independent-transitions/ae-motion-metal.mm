@@ -51,12 +51,16 @@ float paperOctave(float2 uv, float count, float seed) {
   return mix(a,b,.4f);
 }
 
-// Keep the two lattice scales separate. Rounding the coordinate before the
-// noise lookup can move the displaced particles by several pixels.
-float particleOctave(float2 uv, float count, float seed) {
-  float a = paperNoise(uv * 500.f / (500.f / count), 500.f / count, seed);
-  float b = paperNoise(uv * 300.f / (300.f / count), 300.f / count, seed);
-  return mix(a, b, .4f);
+// The primary channel folds each lattice scale into the aspect ratio. Secondary
+// channels map onto the plate first, rounding the plate coordinate before division.
+float2 grainTexel(float2 uv, float aspect, float scale) {
+  return fma(uv, float2(aspect * scale, scale), float2(0.f)) * (1.f / scale);
+}
+
+float particleOctave(float2 a, float2 b, float count, float seed) {
+  float first = paperNoise(a * count, 500.f / count, seed);
+  float second = paperNoise(b * count, 300.f / count, seed);
+  return mix(first, second, .4f);
 }
 
 fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p [[buffer(0)]]) {
@@ -72,14 +76,17 @@ fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p 
   return dye * (255.f * .88f);
 }
 
-fragment float particleNoise(Varying pixel [[stage_in]], constant float2& params [[buffer(0)]]) {
-  float2 uv = pixel.uv * float2(params.x, 1);
+fragment float particleNoise(Varying pixel [[stage_in]], constant float4& params [[buffer(0)]]) {
   float count = exp2(floor(params.y));
+  float2 a = grainTexel(pixel.uv, params.x, 500.f);
+  float2 b = grainTexel(pixel.uv, params.x, 300.f);
   float3 dye;
   for (int k = 0; k < 3; ++k) {
     float seed = float(k * 2);
-    float low = particleOctave(uv, count, seed);
-    float high = particleOctave(uv, 2 * count, seed);
+    float2 srcA = k ? a : pixel.uv * float2(params.z, 1.f);
+    float2 srcB = k ? b : pixel.uv * float2(params.w, 1.f);
+    float low = particleOctave(srcA, srcB, count, seed);
+    float high = particleOctave(srcA, srcB, 2 * count, seed);
     dye[k] = mix(low, high, fract(params.y));
   }
   float grey = dot(dye, float3(.42f, 1.414f, .18f) / 2.014f);
@@ -323,7 +330,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
-  id<MTLRenderPipelineState> particleGrain, convergenceGrain;
+  id<MTLRenderPipelineState> particleGrain, convergenceGrain, red;
   MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
                 radial(raster(@"grainFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")),
@@ -340,7 +347,9 @@ struct MotionGPU : Compute {
                 particleGrain(raster(@"grainFrame", @"particleNoise", nil, MTLPixelFormatInvalid,
                                      1, MetalBlend::Replace, MTLPixelFormatR32Float)),
                 convergenceGrain(raster(@"grainFrame", @"convergenceNoise", nil, MTLPixelFormatInvalid,
-                                        1, MetalBlend::Replace, MTLPixelFormatRG32Float)) {}
+                                        1, MetalBlend::Replace, MTLPixelFormatRG32Float)),
+                red(raster(@"grainFrame", @"projectedRed", nil, MTLPixelFormatInvalid,
+                           1, MetalBlend::Replace, MTLPixelFormatR32Float)) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -368,8 +377,9 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     constexpr bool color = std::is_same_v<T, std::uint8_t>;
     constexpr bool pair = std::is_same_v<T, std::array<float, 2>>;
     static_assert(color || pair || std::is_same_v<T, float>);
+    constexpr bool plate = std::is_same_v<Parameters, ShutterProjection> && !color;
     if constexpr (!color) {
-      if (second || !src.empty() || out.size() != image.width * image.height) return false;
+      if (second || out.size() != image.width * image.height || (!plate && !src.empty())) return false;
     }
     constexpr auto field = pair ? MTLPixelFormatRG32Float : MTLPixelFormatR32Float;
     constexpr auto format = color ? MTLPixelFormatRGBA8Unorm : field;
@@ -377,7 +387,8 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                   width:image.width height:image.height mipmapped:NO];
     id<MTLTexture> input = nil, base = nil;
-    if constexpr (color) {
+    if constexpr (color || plate) {
+      desc.pixelFormat = MTLPixelFormatRGBA8Unorm;
       desc.usage = MTLTextureUsageShaderRead;
       if (!background.empty()) {
         base = [gpu.device newTextureWithDescriptor:desc];
@@ -394,6 +405,7 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
                mipmapLevel:0 withBytes:src.data() bytesPerRow:source.width * 4];
       desc.width = image.width;
       desc.height = image.height;
+      desc.pixelFormat = format;
     }
     if (!second) desc.usage = MTLTextureUsageRenderTarget;
     auto result = [gpu.device newTextureWithDescriptor:desc];
@@ -427,7 +439,8 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
 }  // namespace
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
-  const std::array params{float(image.width) / image.height, power};
+  const auto [x, y] = PrintGrain::displacementScale(image);
+  const std::array params{float(image.width) / image.height, power, x, y};
   return motionPass(image, {}, noise, params, &MotionGPU::particleGrain);
 }
 
@@ -486,6 +499,12 @@ bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   if (!motionPass(image, src, out, *this, &MotionGPU::radial)) return false;
   invertRows(out, image.width * 4, image.height);
   return true;
+}
+
+bool ShutterProjection::metalRed(const Sampler& plate, Pixels src, const Sampler& image,
+                                 std::span<float> out) const {
+  if (src.size() != plate.width * plate.height * 4) return false;
+  return motionPass<ShutterProjection>(image, src, out, *this, &MotionGPU::red, nullptr, &plate);
 }
 
 bool ShutterProjection::metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
