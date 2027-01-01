@@ -14,6 +14,16 @@ import { debugError, debugLog } from "./constants";
 /** Timeout for health check spawn (ms) */
 const HEALTH_CHECK_TIMEOUT = 5000;
 
+export function parseFFmpegReleaseVersion({
+	banner,
+}: {
+	banner: string;
+}): string {
+	const match =
+		/^(?:ffmpeg|ffprobe) version n?(\d+(?:\.\d+)*)(?=[+\s-]|$)/i.exec(banner);
+	return match?.[1] ?? "unknown";
+}
+
 /**
  * Spawns a binary with `-version` and extracts the version string.
  */
@@ -47,10 +57,9 @@ function checkBinaryVersion(
 				clearTimeout(timeoutId);
 				if (code === 0) {
 					const firstLine = stdout.split("\n")[0] ?? "";
-					const versionMatch = firstLine.match(/version\s+([\d.]+)/);
 					resolve({
 						ok: true,
-						version: versionMatch?.[1] ?? "unknown",
+						version: parseFFmpegReleaseVersion({ banner: firstLine }),
 						error: "",
 					});
 				} else {
