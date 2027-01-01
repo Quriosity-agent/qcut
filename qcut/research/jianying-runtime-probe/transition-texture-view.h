@@ -153,7 +153,10 @@ class TransitionTextureView {
 
   explicit TransitionTextureView(const Path& original) : package_(original) {
     const auto mode = std::getenv("JY_TRANSITION_TEXTURE_MODE");
-    if (!mode || std::string_view(mode) != "thermal-etc2") return;
+    if (!mode || !*mode) return;
+    if (std::string_view(mode) != "thermal-etc2") {
+      throw std::runtime_error("JY_TRANSITION_TEXTURE_MODE must be thermal-etc2");
+    }
     stage(original);
     const auto feature = package_ / "AmazingFeature";
     const auto images = feature / "image";
