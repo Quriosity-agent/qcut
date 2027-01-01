@@ -9,6 +9,8 @@ struct ConvergenceBlur {
 #ifdef QCUT_METAL_CONVERGENCE
   static bool metalMasks(const Sampler& image, const Sampler& small, Pixels source,
                          std::array<float, 4> cutoffs, Output key, Output bands, Output shadow);
+  static bool metalBand(const Sampler& image, const Sampler& small, Pixels source, Pixels mask,
+                        const Sampler& target, Output dest, int layer, int taps);
   static bool metalHalo(const Sampler& image, const Sampler& small, Output field,
                         bool initialHighlight, float intensity);
 #endif
