@@ -22,11 +22,37 @@ PROBE = r"""
 #include "ae-ring-optics.hpp"
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
+#include "ae-shutter-projection.hpp"
 #import <Metal/Metal.h>
 #include <tuple>
 
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
+
+bool checkProjectedRed(const Sampler& grid) {
+  const Sampler plate(13, 9);
+  std::vector<std::uint8_t> src(plate.width * plate.height * 4, 255);
+  for (std::size_t y = 0; y < plate.height; ++y)
+    for (std::size_t x = 0; x < plate.width; ++x)
+      src[4 * (y * plate.width + x)] = x + 10 * y;
+  ShutterProjection camera;
+  const float aspect = float(grid.width) / grid.height;
+  const float distance = camera.setLens(grid, grid, 39.6);
+  camera.frames[0] = {{aspect, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, -distance, 1}};
+  std::vector<float> red(grid.width * grid.height);
+  if (camera.metalRed(plate, {}, grid, red) || camera.metalRed(plate, src, grid, {}) ||
+      !camera.metalRed(plate, src, grid, red)) return false;
+  for (std::size_t y = 0; y < grid.height; ++y) {
+    for (std::size_t x = 0; x < grid.width; ++x) {
+      const float u = (x + .5f) * plate.width / grid.width;
+      const float v = (y + .5f) * plate.height / grid.height;
+      const float expected = rgba8::sampleBytesXY(plate, src, u, v)[0];
+      const float actual = red[y * grid.width + x] * 255;
+      if (!std::isfinite(actual) || std::abs(actual - expected) > .07f) return false;
+    }
+  }
+  return true;
+}
 
 bool checkDisplacement(const Sampler& grid) {
   using Offset = std::array<float, 2>;
@@ -122,6 +148,7 @@ int main() {
   if (metalParticleGrain(size, {}, power)) return 37;
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
     if (!checkDisplacement(grid)) return 46;
+    if (!checkProjectedRed(grid)) return 47;
     std::vector<float> noise(grid.width * grid.height), replay(noise.size());
     if (!metalParticleGrain(grid, noise, power) ||
         !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
