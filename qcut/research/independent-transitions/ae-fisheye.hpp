@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include "ae-triangle.hpp"
+#include <complex>
 
 namespace qcut::transitions::ae {
 
@@ -11,6 +12,7 @@ struct FisheyePlane {
 
   struct Vertex {
     float x, y, weight;
+    UV texture;
   };
   std::array<std::array<Vertex, columns + 1>, rows + 1> vertices{};
   std::array<std::array<bool, columns>, rows> descending{};
@@ -35,6 +37,19 @@ struct FisheyePlane {
     return x * x + y * y;
   }
 
+  static UV unwrap(float x, float y) {
+    // The inset grid has a slight conformal bow. Fourth-order expansion of
+    // the mesh UVs (in millionths), independent of bend and render size.
+    using Point = std::complex<float>;
+    const Point z{x, y};
+    auto offset = Point{.14f, .03f} * z + Point{.11f, 1.96f};
+    offset = offset * z + Point{.53f, -.33f};
+    offset = offset * z + Point{-4.76f, 1.35f};
+    offset = offset * z + Point{1.02f, 2.66f};
+    return {float(.5 + .4999 * x + 1e-6 * offset.real()),
+            float(.5 + .4999 * y + 1e-6 * offset.imag())};
+  }
+
   FisheyePlane() {
     const auto x = subdivide<columns>();
     const auto y = subdivide<rows>();
@@ -45,7 +60,8 @@ struct FisheyePlane {
       const auto column = subdivide<rows>(x[i], -x[columns - i]);
       for (int j = 0; j <= rows; ++j) {
         const float u = column[rows - j], v = i == 0 ? y[j] : -y[rows - j];
-        vertices[j][i] = {u, v, std::sin((.5f + .5f * u) * pi) * std::sin((.5f - .5f * v) * pi)};
+        const float weight = std::sin((.5f + .5f * u) * pi) * std::sin((.5f - .5f * v) * pi);
+        vertices[j][i] = {u, v, weight, unwrap(u, v)};
       }
     }
     for (int j = 0; j < rows; ++j) {
@@ -72,21 +88,24 @@ inline void warpPlane(const Sampler& image, Output out, Project project, Sample 
       const auto& p = plane.vertices[j][i];
       const auto uv = project(p);
       grid[j][i] = {uv.u * image.width, uv.v * image.height,
-                    .5f + .4999f * p.x, .5f + .4999f * p.y};
+                    p.texture.u, p.texture.v};
     }
   }
 
   parallelRows<32768>(image, [&](int begin, int end) {
+    const auto draw = [&](MeshVertex a, MeshVertex b, MeshVertex c) {
+      rasterTriangle<MeshRaster::SnappedTopLeft>(image, out, a, b, c, sample, begin, end);
+    };
     for (int j = 1; j <= rows; ++j) {
       const auto& top = grid[j - 1];
       const auto& bottom = grid[j];
       for (int i = 1; i <= columns; ++i) {
         if (plane.descending[j - 1][i - 1]) {
-          rasterTriangle(image, out, top[i - 1], top[i], bottom[i], sample, begin, end);
-          rasterTriangle(image, out, top[i - 1], bottom[i], bottom[i - 1], sample, begin, end);
+          draw(top[i - 1], top[i], bottom[i]);
+          draw(top[i - 1], bottom[i], bottom[i - 1]);
         } else {
-          rasterTriangle(image, out, top[i - 1], top[i], bottom[i - 1], sample, begin, end);
-          rasterTriangle(image, out, top[i], bottom[i], bottom[i - 1], sample, begin, end);
+          draw(top[i - 1], top[i], bottom[i - 1]);
+          draw(top[i], bottom[i], bottom[i - 1]);
         }
       }
     }
